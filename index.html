@@ -1,0 +1,2717 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>連鎖暗号台帳 — Chain Cipher Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   連鎖暗号台帳 — Chain Cipher Ledger
+   配色は CSS カスタムプロパティで一元管理。配色設定ページから
+   即時に全ページへ反映される。
+   ============================================================ */
+:root{
+  --bg:        #0b0f1a;
+  --outline:   #4fe3b0;
+  --btn:       #d9a441;
+  --text:      #eef1f5;
+
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-body:    'Inter', -apple-system, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --panel:    color-mix(in srgb, var(--bg) 82%, white 18%);
+  --panel-2:  color-mix(in srgb, var(--bg) 90%, white 10%);
+  --line:     color-mix(in srgb, var(--outline) 35%, transparent);
+  --line-soft:color-mix(in srgb, var(--outline) 16%, transparent);
+  --btn-text: color-mix(in srgb, var(--bg) 88%, black 12%);
+  --btn-hover:color-mix(in srgb, var(--btn) 85%, white 15%);
+  --muted:    color-mix(in srgb, var(--text) 55%, var(--bg) 45%);
+  --danger:   #ff7a6e;
+  --danger-bg:color-mix(in srgb, #ff7a6e 14%, var(--bg) 86%);
+  --ok:       color-mix(in srgb, var(--outline) 70%, var(--text) 30%);
+}
+
+*{ box-sizing:border-box; }
+html,body{
+  margin:0; padding:0; height:100%;
+  background:var(--bg); color:var(--text);
+  font-family:var(--font-body);
+  overflow:hidden;
+}
+body{
+  background-image:
+    repeating-linear-gradient(0deg, var(--line-soft) 0px, transparent 1px, transparent 28px, var(--line-soft) 29px),
+    repeating-linear-gradient(90deg, var(--line-soft) 0px, transparent 1px, transparent 28px, var(--line-soft) 29px);
+  background-attachment:fixed;
+}
+
+::selection{ background:var(--outline); color:var(--bg); }
+
+/* ---------- スクロールバー ---------- */
+*::-webkit-scrollbar{ width:10px; height:10px; }
+*::-webkit-scrollbar-track{ background:transparent; }
+*::-webkit-scrollbar-thumb{ background:var(--line); border-radius:6px; }
+*::-webkit-scrollbar-thumb:hover{ background:var(--outline); }
+
+/* ---------- レイアウト ---------- */
+#app{ display:flex; flex-direction:column; height:100dvh; width:100vw; }
+
+header#topbar{
+  display:flex; align-items:center; gap:20px;
+  padding:12px 22px;
+  border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg, var(--panel-2), transparent);
+  flex-shrink:0;
+  position:relative;
+  z-index:20;
+}
+.brand{ display:flex; align-items:center; gap:12px; cursor:pointer; user-select:none; }
+.brand svg{ width:34px; height:34px; display:block; }
+.brand-text{ display:flex; flex-direction:column; line-height:1.05; }
+.brand-text .jp{ font-family:var(--font-display); font-size:18px; font-weight:600; letter-spacing:.02em; }
+.brand-text .en{ font-family:var(--font-mono); font-size:10px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase; }
+
+nav#tabs{
+  display:flex; gap:6px; flex:1;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+nav#tabs::-webkit-scrollbar{ display:none; }
+.tab-btn{
+  font-family:var(--font-body); font-size:13px; font-weight:600;
+  color:var(--muted); background:transparent;
+  border:1px solid transparent; border-radius:999px;
+  padding:7px 14px; cursor:pointer; white-space:nowrap;
+  transition:all .15s ease;
+  letter-spacing:.01em;
+  flex-shrink:0;
+}
+.tab-btn:hover{ color:var(--text); border-color:var(--line); background:var(--panel-2); }
+.tab-btn.active{
+  color:var(--bg); background:var(--outline); border-color:var(--outline);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--outline) 22%, transparent);
+}
+
+/* ---------- スマートフォン向け調整 ----------
+   タブが20個以上あるため、折り返し(flex-wrap)させると画面の大半をタブバーが占領してしまう。
+   横一列のまま、指でスワイプして横スクロールできるようにする。 */
+@media (max-width:760px){
+  header#topbar{ gap:10px; padding:10px 12px; }
+  .brand-text{ display:none; } /* 画面が狭い時はロゴのテキストを省略してタブ領域を確保 */
+  .brand svg{ width:28px; height:28px; }
+  .tab-btn{ font-size:12px; padding:6px 11px; }
+  .page{ padding:16px 14px 50px; }
+  .page-title{ font-size:22px; }
+  .page-desc{ font-size:12.5px; }
+}
+
+main#content{ flex:1; min-height:0; overflow:hidden; position:relative; }
+.page{
+  position:absolute; inset:0; overflow-y:auto;
+  padding:26px 30px 60px;
+  display:none;
+  animation:fadeIn .25s ease;
+}
+.page.active{ display:block; }
+@keyframes fadeIn{ from{ opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+
+.page-head{ margin-bottom:20px; }
+.page-eyebrow{
+  font-family:var(--font-mono); font-size:11px; letter-spacing:.18em;
+  color:var(--outline); text-transform:uppercase; margin-bottom:6px;
+}
+.page-title{
+  font-family:var(--font-display); font-size:30px; font-weight:600;
+  margin:0 0 6px; letter-spacing:.01em;
+}
+.page-desc{ color:var(--muted); font-size:13.5px; max-width:720px; line-height:1.7; }
+
+.grid2{ display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
+@media (max-width:980px){ .grid2{ grid-template-columns:1fr; } }
+.grid3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; align-items:start; }
+@media (max-width:1300px){ .grid3{ grid-template-columns:1fr 1fr; } }
+@media (max-width:760px){ .grid3{ grid-template-columns:1fr; } }
+
+.card{
+  background:var(--panel); border:1px solid var(--line);
+  border-radius:14px; padding:20px 22px;
+  position:relative;
+}
+.card + .card{ margin-top:18px; }
+.card-title{
+  font-family:var(--font-mono); font-size:11.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--muted); margin:0 0 14px;
+  display:flex; align-items:center; gap:8px;
+}
+.card-title::before{
+  content:''; width:6px; height:6px; border-radius:2px;
+  background:var(--outline); transform:rotate(45deg); flex-shrink:0;
+}
+
+.field{ margin-bottom:14px; }
+.field:last-child{ margin-bottom:0; }
+.field label{
+  display:block; font-size:12px; font-weight:600; color:var(--muted);
+  margin-bottom:6px; font-family:var(--font-body);
+}
+.field .hint{ font-size:11px; color:var(--muted); margin-top:4px; font-family:var(--font-mono); opacity:.8; }
+
+.row{ display:flex; gap:10px; }
+.row > .field{ flex:1; min-width:0; }
+
+input[type=text], input[type=number], textarea, select{
+  width:100%; background:var(--panel-2); color:var(--text);
+  border:1px solid var(--line); border-radius:8px;
+  padding:9px 11px; font-family:var(--font-mono); font-size:13.5px;
+  outline:none; transition:border-color .15s ease, box-shadow .15s ease;
+  resize:vertical;
+}
+input[type=text]:focus, input[type=number]:focus, textarea:focus, select:focus{
+  border-color:var(--outline);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--outline) 18%, transparent);
+}
+textarea{ min-height:90px; line-height:1.55; }
+textarea[readonly], input[readonly]{ cursor:text; }
+.output-area{ background:var(--panel-2); }
+.output-area:focus{ box-shadow:none; border-color:var(--line); }
+
+.btnrow{ display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+button{
+  font-family:var(--font-body); font-weight:700; font-size:13px;
+  border:1px solid transparent; border-radius:8px;
+  padding:10px 18px; cursor:pointer; letter-spacing:.01em;
+  transition:all .15s ease; display:inline-flex; align-items:center; gap:7px;
+}
+.btn-primary{ background:var(--btn); color:var(--btn-text); }
+.btn-primary:hover{ background:var(--btn-hover); transform:translateY(-1px); }
+.btn-ghost{ background:transparent; color:var(--text); border-color:var(--line); }
+.btn-ghost:hover{ border-color:var(--outline); color:var(--outline); }
+.btn-sm{ padding:6px 12px; font-size:11.5px; }
+button:active{ transform:translateY(0); }
+button:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+
+.icon{ width:14px; height:14px; flex-shrink:0; }
+
+details.calc{
+  margin-top:16px; border:1px solid var(--line); border-radius:10px;
+  background:var(--panel-2); overflow:hidden;
+}
+details.calc summary{
+  cursor:pointer; padding:11px 15px; font-family:var(--font-mono);
+  font-size:11.5px; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--muted); list-style:none; display:flex; align-items:center; gap:8px;
+  user-select:none;
+}
+details.calc summary::-webkit-details-marker{ display:none; }
+details.calc summary::before{
+  content:'▸'; color:var(--outline); transition:transform .15s ease; font-size:10px;
+}
+details.calc[open] summary::before{ transform:rotate(90deg); }
+details.calc summary:hover{ color:var(--text); }
+.calc-body{ padding:4px 16px 16px; border-top:1px solid var(--line); }
+
+.kv{ font-family:var(--font-mono); font-size:12.5px; line-height:2; }
+.kv .k{ color:var(--muted); }
+.kv .v{ color:var(--outline); word-break:break-all; }
+.kv-row{ display:flex; gap:10px; padding:3px 0; border-bottom:1px dashed var(--line-soft); }
+.kv-row:last-child{ border-bottom:none; }
+.kv-row .k{ min-width:110px; flex-shrink:0; }
+
+.stage-block{
+  border-left:2px solid var(--outline); padding:8px 0 8px 14px; margin:10px 0;
+}
+.stage-label{ font-family:var(--font-mono); font-size:11px; color:var(--outline); text-transform:uppercase; letter-spacing:.1em; margin-bottom:4px; }
+
+.errbox{
+  background:var(--danger-bg); border:1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  color:var(--danger); border-radius:8px; padding:11px 14px; font-size:13px;
+  font-family:var(--font-mono); margin-top:14px; line-height:1.6;
+}
+.errbox.hidden{ display:none; }
+
+.toast{
+  position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--outline); color:var(--bg); font-weight:700; font-size:13px;
+  padding:10px 20px; border-radius:999px; opacity:0; pointer-events:none;
+  transition:all .25s ease; z-index:200; font-family:var(--font-body);
+  box-shadow:0 10px 30px rgba(0,0,0,.35);
+}
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* ---------- チェーン・ビジュアル(署名要素) ---------- */
+.chain-viz{ display:flex; align-items:center; gap:0; overflow-x:auto; padding:18px 4px; }
+.chain-node{
+  flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:6px;
+  min-width:92px;
+}
+.chain-hex{
+  width:46px; height:46px; position:relative;
+  display:flex; align-items:center; justify-content:center;
+}
+.chain-hex svg{ width:100%; height:100%; }
+.chain-hex .lbl{ position:absolute; font-family:var(--font-mono); font-size:10px; font-weight:700; color:var(--bg); }
+.chain-link-line{ height:2px; flex:1; min-width:24px; background:repeating-linear-gradient(90deg, var(--outline) 0 6px, transparent 6px 10px); }
+.chain-node .cap{ font-family:var(--font-mono); font-size:10px; color:var(--muted); text-align:center; }
+.chain-node .val{ font-family:var(--font-mono); font-size:10.5px; color:var(--text); text-align:center; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chain-node.pending .chain-hex svg{ opacity:.28; }
+.chain-node.pending .val{ opacity:.3; }
+
+/* ---------- ホームページ ---------- */
+.hero{
+  display:flex; align-items:center; gap:34px; padding:14px 4px 34px;
+  border-bottom:1px solid var(--line); margin-bottom:30px; flex-wrap:wrap;
+}
+.hero-mark{ width:118px; height:118px; flex-shrink:0; }
+.hero-copy h1{
+  font-family:var(--font-display); font-size:40px; font-weight:600; margin:0 0 10px;
+  letter-spacing:.01em; line-height:1.15;
+}
+.hero-copy p{ color:var(--muted); font-size:14px; max-width:560px; line-height:1.75; margin:0; }
+
+.navgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+@media (max-width:900px){ .navgrid{ grid-template-columns:repeat(2,1fr); } }
+@media (max-width:620px){ .navgrid{ grid-template-columns:1fr; } }
+.navcard{
+  background:var(--panel); border:1px solid var(--line); border-radius:14px;
+  padding:20px; cursor:pointer; transition:all .18s ease; text-align:left;
+  display:flex; flex-direction:column; gap:10px; position:relative; overflow:hidden;
+}
+.navcard::after{
+  content:''; position:absolute; inset:0; opacity:0; transition:opacity .18s ease;
+  background:radial-gradient(140px 100px at 85% -10%, color-mix(in srgb, var(--outline) 20%, transparent), transparent);
+}
+.navcard:hover{ border-color:var(--outline); transform:translateY(-2px); }
+.navcard:hover::after{ opacity:1; }
+.navcard .num{ font-family:var(--font-mono); font-size:11px; color:var(--outline); letter-spacing:.1em; }
+.navcard .ttl{ font-family:var(--font-display); font-size:19px; font-weight:600; }
+.navcard .dsc{ font-size:12.5px; color:var(--muted); line-height:1.6; }
+
+/* ---------- 連鎖解読: 候補一覧 ---------- */
+.cand-list{ display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto; }
+.tab-strip{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.tab-strip .blk-tab{
+  font-family:var(--font-mono); font-size:11.5px; font-weight:700;
+  padding:6px 12px; border-radius:7px; border:1px solid var(--line);
+  background:var(--panel-2); color:var(--muted); cursor:pointer;
+}
+.tab-strip .blk-tab:hover{ border-color:var(--outline); color:var(--text); }
+.tab-strip .blk-tab.active{ background:var(--outline); color:var(--bg); border-color:var(--outline); }
+.tab-strip .blk-tab.done::after{ content:' ✓'; }
+.cand-item{
+  display:flex; align-items:center; gap:12px; padding:9px 12px;
+  border:1px solid var(--line); border-radius:8px; background:var(--panel-2);
+  font-family:var(--font-mono); font-size:12.5px; cursor:pointer;
+}
+.cand-item:hover{ border-color:var(--outline); }
+.cand-item .idx{ color:var(--outline); min-width:34px; }
+.cand-item .txt{ color:var(--text); flex:1; word-break:break-all; }
+.cand-item .num{ color:var(--muted); font-size:11px; }
+.searchmeta{ display:flex; gap:22px; flex-wrap:wrap; margin:14px 0; }
+.searchmeta .item{ font-family:var(--font-mono); font-size:12px; }
+.searchmeta .item .l{ color:var(--muted); display:block; font-size:10px; text-transform:uppercase; letter-spacing:.1em; }
+.searchmeta .item .v{ color:var(--outline); font-size:16px; font-weight:700; }
+
+/* ---------- 配色設定 ---------- */
+.swatch-row{ display:flex; gap:12px; margin-top:14px; }
+.swatch{ flex:1; }
+.swatch .box{ width:100%; height:52px; border-radius:8px; border:1px solid var(--line); }
+.swatch label{ display:block; margin-top:6px; font-size:11px; color:var(--muted); text-align:center; font-family:var(--font-mono); }
+input[type=color]{ width:100%; height:52px; padding:2px; background:var(--panel-2); border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+.theme-presets{ display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+.preset-chip{
+  display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px;
+  border:1px solid var(--line); background:var(--panel-2); cursor:pointer; font-family:var(--font-mono);
+  font-size:12px; font-weight:600;
+}
+.preset-chip:hover{ border-color:var(--outline); }
+.preset-dots{ display:flex; }
+.preset-dots span{ width:11px; height:11px; border-radius:50%; margin-left:-4px; border:1px solid rgba(0,0,0,.3); }
+
+.footer-note{ margin-top:40px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; font-family:var(--font-mono); }
+
+/* ---------- 計算ログパネル (研究用) ---------- */
+.logcard{ margin-top:18px; }
+.logcard .card-title{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.logcard .card-title .lt-left{ display:flex; align-items:center; gap:8px; }
+.logbox{
+  background:#00000030; border:1px solid var(--line); border-radius:10px;
+  height:260px; overflow-y:auto; padding:10px 12px; font-family:var(--font-mono);
+  font-size:11.5px; line-height:1.65;
+}
+.logbox .logline{ color:var(--muted); white-space:pre-wrap; word-break:break-all; border-bottom:1px dashed var(--line-soft); padding:2px 0; }
+.logbox .logline:last-child{ border-bottom:none; }
+.logbox .logline.lg-ok{ color:var(--ok); }
+.logbox .logline.lg-title{ color:var(--outline); font-weight:700; }
+.logbox .logline.lg-err{ color:var(--danger); }
+.logbox:empty::before{ content:'ログはまだありません。実行するとここに逐次記録されます。'; color:var(--muted); opacity:.6; }
+.logcount{ font-family:var(--font-mono); font-size:10.5px; color:var(--muted); }
+
+/* ---------- 処理時間表示 ---------- */
+.timebox{
+  display:inline-flex; align-items:center; gap:9px; margin-top:12px;
+  padding:7px 13px; border:1px solid var(--line); border-radius:8px;
+  background:var(--panel-2); font-family:var(--font-mono); font-size:11.5px;
+}
+.timebox .tb-label{ color:var(--muted); text-transform:uppercase; letter-spacing:.08em; font-size:10px; }
+.timebox .tb-value{ color:var(--outline); font-weight:700; font-size:13px; }
+
+.badge{
+  display:inline-block; font-family:var(--font-mono); font-size:10px; padding:2px 8px;
+  border-radius:999px; border:1px solid var(--line); color:var(--muted); margin-left:8px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand" data-goto="home">
+      <svg viewBox="0 0 40 40" fill="none">
+        <g id="brandChain"></g>
+      </svg>
+      <div class="brand-text">
+        <span class="jp">連鎖暗号台帳</span>
+        <span class="en">Chain Cipher Ledger</span>
+      </div>
+    </div>
+    <nav id="tabs">
+      <button class="tab-btn" data-goto="home">ホーム</button>
+      <button class="tab-btn" data-goto="romaji">ローマ字変換</button>
+      <button class="tab-btn" data-goto="convert">文字変換</button>
+      <button class="tab-btn" data-goto="deconvert">逆文字変換</button>
+      <button class="tab-btn" data-goto="hiragana">ひらがな変換</button>
+      <button class="tab-btn" data-goto="encrypt">暗号化</button>
+      <button class="tab-btn" data-goto="decrypt">復号</button>
+      <button class="tab-btn" data-goto="chainenc">連鎖暗号化</button>
+      <button class="tab-btn" data-goto="chaindec">連鎖復号</button>
+      <button class="tab-btn" data-goto="chaindecode">連鎖解読</button>
+      <button class="tab-btn" data-goto="keymgmt">鍵管理</button>
+      <button class="tab-btn" data-goto="theme">配色設定</button>
+    </nav>
+  </header>
+  <main id="content">
+
+  <!-- ============ ホーム ============ -->
+  <section class="page active" id="page-home">
+    <div class="hero">
+      <svg class="hero-mark" viewBox="0 0 120 120" fill="none"><g id="heroChain"></g></svg>
+      <div class="hero-copy">
+        <h1>数論で編む、多段の暗号台帳</h1>
+        <p>拡張ユークリッドの互除法を基礎に、文字列を数値へ変換し、任意精度整数の変換 (a,b,p,l,N) を連鎖させて暗号化する自作方式のワークベンチです。各ページは独立して動作し、他ページの出力をそのまま貼り付けて利用できます。</p>
+      </div>
+    </div>
+    <div class="navgrid" id="navgrid"></div>
+    <div class="footer-note">全ページ共通仕様: コピー機能 / クリアボタン / 折り畳み可能な計算過程 / 任意精度整数演算 (BigInt) / 出力欄は編集不可</div>
+  </section>
+
+  <!-- ============ ローマ字変換 ============ -->
+  <section class="page" id="page-romaji">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 01-A — Kana to Romaji</div>
+      <h2 class="page-title">ローマ字変換</h2>
+      <p class="page-desc">ひらがな・カタカナを入力すると、入力に合わせて自動的にヘボン式ローマ字へ変換します。英字・数字はそのまま出力されます。ひらがな・カタカナ・英字・数字・長音記号「ー」・句読点(。、！？)・スペース以外の文字（漢字・記号など）が含まれる場合は「対応していません」と表示されます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="rj-input">日本語 (ひらがな / カタカナ)</label>
+          <textarea id="rj-input" placeholder="例: こんにちは"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="rj-clear">クリア</button>
+        </div>
+        <div class="errbox hidden" id="rj-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">ローマ字 (自動変換)</span></div>
+        <div class="field">
+          <label for="rj-output">ローマ字</label>
+          <textarea id="rj-output" class="output-area" readonly placeholder="入力すると自動的にここに表示されます"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="rj-copy">📋 コピー</button>
+          <button class="btn-ghost btn-sm" id="rj-tocvinput">文字変換へ送る →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 文字変換 ============ -->
+  <section class="page" id="page-convert">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 01 — Text to Numeric</div>
+      <h2 class="page-title">文字変換</h2>
+      <p class="page-desc">原文文字列を、文字コード対応表に従って数値文字列配列へ変換します。各文字は2種類の候補値からランダムに選ばれ、ダミービット (48 / 96) を挿入したのち、6〜12桁のブロックへ、素数・平方数を避けながら分割します。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="cv-input">原文文字列 (A–Z, 0–9, 半角スペース, , . ' ! ?)</label>
+          <textarea id="cv-input" placeholder="例: Hello, World! Isn't it 2026?"></textarea>
+        </div>
+        <div class="field">
+          <label for="cv-dummy">dummy 数 (挿入するダミービット数)</label>
+          <input type="text" id="cv-dummy" value="2" inputmode="numeric">
+          <div class="hint">非負整数。0を指定するとダミー挿入なし。</div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="cv-run">変換 →</button>
+          <button class="btn-ghost btn-sm" id="cv-clear">クリア</button>
+        </div>
+        <div class="timebox" id="cv-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="cv-timing-value">–</span></div>
+        <div class="errbox hidden" id="cv-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">数値文字列配列</span></div>
+        <div class="field">
+          <label for="cv-output">分割後の数値文字列配列</label>
+          <textarea id="cv-output" class="output-area" readonly placeholder="変換結果がここに表示されます"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="cv-copy">📋 コピー</button>
+          <button class="btn-ghost btn-sm" id="cv-todeconvert">逆文字変換へ送る →</button>
+          <button class="btn-ghost btn-sm" id="cv-tochainenc">連鎖暗号化へ送る →</button>
+        </div>
+        <details class="calc" id="cv-calc-wrap">
+          <summary>計算過程を表示</summary>
+          <div class="calc-body" id="cv-calc"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 逆文字変換 ============ -->
+  <section class="page" id="page-deconvert">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 01r — Numeric to Text</div>
+      <h2 class="page-title">逆文字変換</h2>
+      <p class="page-desc">数値文字列 (または配列) を2桁ずつ区切り、文字コード対応表の逆写像を適用して原文へ復元します。48 / 96 はダミービットとして除去されます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="dc-input">数値文字列 (配列形式でも可)</label>
+          <textarea id="dc-input" placeholder='例: ["575461619664","7224672153"] または 575461619664'></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="dc-run">復元 →</button>
+          <button class="btn-ghost btn-sm" id="dc-clear">クリア</button>
+        </div>
+        <div class="timebox" id="dc-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="dc-timing-value">–</span></div>
+        <div class="errbox hidden" id="dc-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">原文文字列</span></div>
+        <div class="field">
+          <label for="dc-output">復元された文字列</label>
+          <textarea id="dc-output" class="output-area" readonly></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="dc-copy">📋 コピー</button>
+          <button class="btn-ghost btn-sm" id="dc-tohiragana">ひらがな変換へ送る →</button>
+        </div>
+        <details class="calc" id="dc-calc-wrap">
+          <summary>計算過程を表示</summary>
+          <div class="calc-body" id="dc-calc"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ひらがな変換 ============ -->
+  <section class="page" id="page-hiragana">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 01-B — Romaji to Kana</div>
+      <h2 class="page-title">ひらがな変換</h2>
+      <p class="page-desc">英字 (ローマ字) を入力すると、入力に合わせて自動的にひらがなへ変換します。ローマ字として解釈できない文字はそのまま出力されますが、その場合も「対応していません」というエラー表示は残ります。逆文字変換・連鎖復号の出力をここへ直接送ることもできます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="hg-input">英語 (ローマ字)</label>
+          <textarea id="hg-input" placeholder="例: konnichiha"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="hg-clear">クリア</button>
+        </div>
+        <div class="errbox hidden" id="hg-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">ひらがな (自動変換)</span></div>
+        <div class="field">
+          <label for="hg-output">ひらがな</label>
+          <textarea id="hg-output" class="output-area" readonly placeholder="入力すると自動的にここに表示されます"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="hg-copy">📋 コピー</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 暗号化 ============ -->
+  <section class="page" id="page-encrypt">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 02 — Encrypt</div>
+      <h2 class="page-title">暗号化</h2>
+      <p class="page-desc">(a, b, p, l, N) を入力し、拡張ユークリッドの互除法から α, β, γ, δ を導出します。gcd(a,b)=1, |p|≥3, |N|≥2 を満たす必要があります。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="row">
+          <div class="field"><label for="en-a">a</label><input type="text" id="en-a" value="3"></div>
+          <div class="field"><label for="en-b">b</label><input type="text" id="en-b" value="5"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="en-p">p <span class="hint">|p|≥3</span></label><input type="text" id="en-p" value="4"></div>
+          <div class="field"><label for="en-l">l</label><input type="text" id="en-l" value="2"></div>
+        </div>
+        <div class="field"><label for="en-N">N <span class="hint">|N|≥2</span></label><input type="text" id="en-N" value="7"></div>
+        <div class="btnrow">
+          <button class="btn-primary" id="en-run">暗号化 →</button>
+          <button class="btn-ghost btn-sm" id="en-clear">クリア</button>
+        </div>
+        <div class="timebox" id="en-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="en-timing-value">–</span></div>
+        <div class="errbox hidden" id="en-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">γ, δ</span></div>
+        <div class="row">
+          <div class="field"><label for="en-out-gamma">γ</label><input type="text" id="en-out-gamma" class="output-area" readonly></div>
+          <div class="field"><label for="en-out-delta">δ</label><input type="text" id="en-out-delta" class="output-area" readonly></div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="en-copy">📋 (γ,δ) をコピー</button>
+        </div>
+        <details class="calc" id="en-calc-wrap">
+          <summary>計算過程を表示</summary>
+          <div class="calc-body" id="en-calc"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 復号 ============ -->
+  <section class="page" id="page-decrypt">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 02r — Decrypt</div>
+      <h2 class="page-title">復号</h2>
+      <p class="page-desc">(γ, δ, N, M) から連立方程式 γα+δβ=N, α+β=M を解いて α, β を求め、αx+βy=1 の特殊解 (x, y) を出力します。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="row">
+          <div class="field"><label for="de-gamma">γ</label><input type="text" id="de-gamma" placeholder="例: -5"></div>
+          <div class="field"><label for="de-delta">δ</label><input type="text" id="de-delta" placeholder="例: -9"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="de-N">N</label><input type="text" id="de-N" placeholder="例: 7"></div>
+          <div class="field"><label for="de-M">M</label><input type="text" id="de-M" placeholder="例: 9"></div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="de-run">復号 →</button>
+          <button class="btn-ghost btn-sm" id="de-clear">クリア</button>
+        </div>
+        <div class="timebox" id="de-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="de-timing-value">–</span></div>
+        <div class="errbox hidden" id="de-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">x, y</span></div>
+        <div class="row">
+          <div class="field"><label for="de-out-x">x</label><input type="text" id="de-out-x" class="output-area" readonly></div>
+          <div class="field"><label for="de-out-y">y</label><input type="text" id="de-out-y" class="output-area" readonly></div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="de-copy">📋 (x,y) をコピー</button>
+        </div>
+        <details class="calc" id="de-calc-wrap">
+          <summary>計算過程を表示</summary>
+          <div class="calc-body" id="de-calc"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 連鎖暗号化 ============ -->
+  <section class="page" id="page-chainenc">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 03 — Chain Encrypt</div>
+      <h2 class="page-title">連鎖暗号化</h2>
+      <p class="page-desc">数値文字列配列の各ブロックに対し、素因数分解から得た互いに素な (a,b) を初期値として【暗号化】を count 回連鎖させます。鍵セット文字列 (count, N列) は鍵管理ページで生成できます。</p>
+    </div>
+    <div class="grid3">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="ce-blocks">数値文字列配列 <span class="hint">(文字変換の出力を貼り付け)</span></label>
+          <textarea id="ce-blocks" placeholder='例: ["575461619664","7224672153"]'></textarea>
+        </div>
+        <div class="field">
+          <label for="ce-keyset">C&amp;N (鍵セット文字列)</label>
+          <input type="text" id="ce-keyset" placeholder="例: C4|N=7,5,-6,4">
+          <div class="hint">形式: C{count}|N=N1,N2,...</div>
+        </div>
+        <div class="field">
+          <label>p, l の桁数 <span class="hint">(各段でランダムに選ばれる値の桁数)</span></label>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <div style="flex:1; min-width:120px;"><label for="ce-pdigits" style="font-size:12px;">p の桁数</label><input type="number" id="ce-pdigits" value="1" min="1" max="50" step="1"></div>
+            <div style="flex:1; min-width:120px;"><label for="ce-ldigits" style="font-size:12px;">l の桁数</label><input type="number" id="ce-ldigits" value="1" min="1" max="50" step="1"></div>
+          </div>
+          <div class="hint">1 のとき従来どおり (|p|は3〜9、|l|は1〜9)。2以上ではその桁数の整数からランダムに選びます (l は gcd(l,N)=1 を満たすもののみ)。</div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="ce-run">連鎖暗号化開始 →</button>
+          <button class="btn-ghost btn-sm" id="ce-clear">クリア</button>
+        </div>
+        <div class="timebox" id="ce-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="ce-timing-value">–</span></div>
+        <div class="errbox hidden" id="ce-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力① <span class="badge">暗号文 (Mなし)</span></div>
+        <div class="field">
+          <label for="ce-output-nom">各ブロックの gamma, delta のみ。鍵(C&amp;N)とM(出力②・③)は完全に分離されています。</label>
+          <textarea id="ce-output-nom" class="output-area" readonly></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="ce-copy-nom">📋 暗号文をコピー</button>
+          <button class="btn-ghost btn-sm" id="ce-tochaindecode-nom">連鎖解読へ送る →</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力② <span class="badge">C&amp;N (段数とN列)</span></div>
+        <div class="field">
+          <label for="ce-output-cn">入力した鍵セットを正規化した C{count}|N=... 形式。</label>
+          <textarea id="ce-output-cn" class="output-area" readonly style="min-height:60px;"></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="ce-copy-cn">📋 C&amp;Nをコピー</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力③ <span class="badge">M (段ごとのM列)</span></div>
+        <div class="field">
+          <label for="ce-output-m">ブロックごとのM列を並べた配列 (暗号文と同じブロック順)。</label>
+          <textarea id="ce-output-m" class="output-area" readonly></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="ce-copy-m">📋 Mをコピー</button>
+          <button class="btn-ghost btn-sm" id="ce-tochaindec-withm">連鎖復号へ送る (暗号文・C&amp;N・M) →</button>
+        </div>
+        <div class="field" style="margin-top:14px;">
+          <label for="ce-summary">最終出力まとめ (γcount, δcount, Mcount)</label>
+          <textarea id="ce-summary" class="output-area" readonly style="min-height:60px;"></textarea>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力④ <span class="badge">決定された p, l (各ブロック・各段)</span></div>
+        <div class="field">
+          <label for="ce-output-pl">ブロックごとに、各段で採用された p と l を並べた配列 (暗号文と同じブロック順・段順)。復号には使いません。</label>
+          <textarea id="ce-output-pl" class="output-area" readonly></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="ce-copy-pl">📋 p, lをコピー</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="ce-viz-card" style="display:none;">
+      <div class="card-title">連鎖の可視化</div>
+      <div id="ce-viz"></div>
+    </div>
+    <details class="calc" id="ce-calc-wrap" style="margin-top:18px;">
+      <summary>計算過程を表示 (ブロックごとの各段パラメータ)</summary>
+      <div class="calc-body" id="ce-calc"></div>
+    </details>
+    <div class="card logcard">
+      <div class="card-title">
+        <span class="lt-left">🖥 計算ログ <span class="badge">研究用・逐次記録</span></span>
+        <span class="logcount" id="ce-log-count">0 行</span>
+      </div>
+      <div class="logbox" id="ce-log"></div>
+      <div class="btnrow"><button class="btn-ghost btn-sm" id="ce-log-clear">ログをクリア</button></div>
+    </div>
+  </section>
+
+  <!-- ============ 連鎖復号 ============ -->
+  <section class="page" id="page-chaindec">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 03r — Chain Decrypt</div>
+      <h2 class="page-title">連鎖復号</h2>
+      <p class="page-desc">連鎖暗号化の暗号文と鍵セット文字列から、段階を逆順にたどって原文整数を復元し、文字コード対応表の逆写像とダミービット除去を経て原文文字列を再構成します。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="cd-cipher">暗号文 <span class="hint">(Mなし: gamma, delta)</span></label>
+          <textarea id="cd-cipher" placeholder="連鎖暗号化の出力①をそのまま貼り付け"></textarea>
+        </div>
+        <div class="field">
+          <label for="cd-keyset">C&amp;N</label>
+          <input type="text" id="cd-keyset" placeholder="例: C4|N=7,5,-6,4">
+          <div class="hint">形式: C{count}|N=N1,N2,...</div>
+        </div>
+        <div class="field">
+          <label for="cd-m">M <span class="hint">(連鎖暗号化の出力③)</span></label>
+          <textarea id="cd-m" placeholder="例: [[13,22,-18,11],[5,-9,7,31]]  (ブロックごとのM列の配列)"></textarea>
+          <div class="hint">配列の各要素が暗号文の同じ順のブロックに対応します。1本のM列 (例: 13,22,-18,11) だけを書いた場合は全ブロック共通で使われます。</div>
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="cd-run">連鎖復号 →</button>
+          <button class="btn-ghost btn-sm" id="cd-clear">クリア</button>
+        </div>
+        <div class="timebox" id="cd-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="cd-timing-value">–</span></div>
+        <div class="errbox hidden" id="cd-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">復元文字列</span></div>
+        <div class="field">
+          <label for="cd-output">復元文字列</label>
+          <textarea id="cd-output" class="output-area" readonly></textarea>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="cd-copy">📋 コピー</button>
+          <button class="btn-ghost btn-sm" id="cd-toromaji">ローマ字変換へ送る →</button>
+          <button class="btn-ghost btn-sm" id="cd-tohiragana">ひらがな変換へ送る →</button>
+        </div>
+        <div class="field" style="margin-top:14px;">
+          <label>最終出力まとめ (T1, T2, ... / U)</label>
+          <textarea id="cd-summary" class="output-area" readonly style="min-height:70px;"></textarea>
+        </div>
+      </div>
+    </div>
+    <details class="calc" id="cd-calc-wrap" style="margin-top:18px;">
+      <summary>計算過程を表示 (復号履歴 (xi,yi))</summary>
+      <div class="calc-body" id="cd-calc"></div>
+    </details>
+    <div class="card logcard">
+      <div class="card-title">
+        <span class="lt-left">🖥 計算ログ <span class="badge">研究用・逐次記録</span></span>
+        <span class="logcount" id="cd-log-count">0 行</span>
+      </div>
+      <div class="logbox" id="cd-log"></div>
+      <div class="btnrow"><button class="btn-ghost btn-sm" id="cd-log-clear">ログをクリア</button></div>
+    </div>
+  </section>
+
+  <!-- ============ 連鎖解読 ============ -->
+  <section class="page" id="page-chaindecode">
+    <div class="page-head">
+      <div class="page-eyebrow">Step 04 — Chain Decode (Keyless)</div>
+      <h2 class="page-title">連鎖解読</h2>
+      <p class="page-desc">鍵情報 (N, M) を持たない状態で暗号文から候補を総当たり探索します。探索範囲 |k|, |N| を段階的に拡張しながら、ユーザーが候補を判定します。複数ブロックの暗号文をまとめて貼り付けると、ブロックごとにタブを切り替えて探索できます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label for="cx-input">暗号文 <span class="hint">(gamma, delta を含むJSON配列。連鎖暗号化の出力をそのまま貼り付け可)</span></label>
+          <textarea id="cx-input" placeholder='例: [{"gamma":"-3","delta":"-314551"}]'></textarea>
+        </div>
+        <div class="field"><label for="cx-count">count (連鎖段数・全ブロック共通)</label><input type="text" id="cx-count" value="1"></div>
+        <div class="btnrow">
+          <button class="btn-primary" id="cx-run">探索開始</button>
+          <button class="btn-ghost btn-sm" id="cx-expand" disabled>探索拡張</button>
+          <button class="btn-ghost btn-sm" id="cx-clear">クリア</button>
+        </div>
+        <div class="errbox hidden" id="cx-err"></div>
+        <div class="searchmeta" id="cx-meta" style="display:none;">
+          <div class="item"><span class="l">探索深度</span><span class="v" id="cx-meta-depth">–</span></div>
+          <div class="item"><span class="l">探索範囲</span><span class="v" id="cx-meta-range">–</span></div>
+          <div class="item"><span class="l">候補数</span><span class="v" id="cx-meta-count">–</span></div>
+          <div class="item"><span class="l">処理時間</span><span class="v" id="cx-meta-time">–</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">原文候補一覧 <span class="badge">ユーザー判定</span></div>
+        <div class="tab-strip" id="cx-blocktabs" style="display:none;"></div>
+        <div class="cand-list" id="cx-candlist"><div class="hint" style="padding:8px;">まだ探索していません</div></div>
+        <div class="btnrow" id="cx-feedback" style="display:none;">
+          <button class="btn-primary btn-sm" id="cx-ok">✓ この結果でOK</button>
+          <button class="btn-ghost btn-sm" id="cx-ng">✗ NG (範囲を拡張)</button>
+        </div>
+      </div>
+    </div>
+    <div class="card logcard">
+      <div class="card-title">
+        <span class="lt-left">🖥 計算ログ <span class="badge">研究用・逐次記録</span></span>
+        <span class="logcount" id="cx-log-count">0 行</span>
+      </div>
+      <div class="logbox" id="cx-log"></div>
+      <div class="btnrow"><button class="btn-ghost btn-sm" id="cx-log-clear">ログをクリア</button></div>
+    </div>
+  </section>
+
+
+  <!-- ============ 鍵管理 ============ -->
+  <section class="page" id="page-keymgmt">
+    <div class="page-head">
+      <div class="page-eyebrow">Utility — Key Set</div>
+      <h2 class="page-title">鍵管理</h2>
+      <p class="page-desc">count, N列, M列を一括管理し、連鎖暗号化 / 連鎖復号ページへそのまま貼り付けられる鍵セット文字列を生成します。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field"><label for="km-count">count</label><input type="text" id="km-count" value="4"></div>
+        <div class="field"><label for="km-N">N1, N2, ...</label><input type="text" id="km-N" placeholder="例: 7,5,-6,4"></div>
+        <div class="field"><label for="km-M">M1, M2, ... <span class="hint">(任意・連鎖復号に必要な場合のみ)</span></label><input type="text" id="km-M" placeholder="例: 13,22,-18,11"></div>
+        <div class="btnrow">
+          <button class="btn-primary" id="km-run">鍵セット生成 →</button>
+          <button class="btn-ghost btn-sm" id="km-clear">クリア</button>
+        </div>
+        <div class="timebox" id="km-timing" style="display:none;"><span class="tb-label">処理時間</span><span class="tb-value" id="km-timing-value">–</span></div>
+        <div class="errbox hidden" id="km-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力 <span class="badge">鍵セット文字列</span></div>
+        <div class="field">
+          <label for="km-output">鍵セット文字列</label>
+          <input type="text" id="km-output" class="output-area" readonly>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost btn-sm" id="km-copy">📋 ワンクリックコピー</button>
+          <button class="btn-ghost btn-sm" id="km-tochainenc">連鎖暗号化へ送る</button>
+          <button class="btn-ghost btn-sm" id="km-tochaindec">連鎖復号へ送る</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-head" style="margin-top:22px;">
+      <div class="page-eyebrow">Utility — Random Number Generator</div>
+      <h2 class="page-title" style="font-size:1.1em;">乱数生成</h2>
+      <p class="page-desc">指定した回数・桁数の乱数を生成します。生成結果はそのまま上の「N1, N2, ...」欄へ送ることができます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">入力</div>
+        <div class="field">
+          <label>回数</label>
+          <input id="rn-count" type="number" value="10">
+        </div>
+        <div class="field">
+          <label>桁数</label>
+          <input id="rn-digit" type="number" value="3">
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="rn-run">生成</button>
+          <button class="btn-ghost" id="rn-clear">クリア</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">出力</div>
+        <div class="field">
+          <label>生成結果</label>
+          <textarea id="rn-output" readonly></textarea>
+        </div>
+        <div class="field">
+          <label for="rn-average">平均</label>
+          <input type="text" id="rn-average" readonly>
+        </div>
+        <div class="btnrow">
+          <button class="btn-ghost" id="rn-copy">コピー</button>
+          <button class="btn-primary" id="rn-send">上のN1, N2, ...欄へ反映</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 配色設定 ============ -->
+  <section class="page" id="page-theme">
+    <div class="page-head">
+      <div class="page-eyebrow">Preferences — Palette</div>
+      <h2 class="page-title">配色設定</h2>
+      <p class="page-desc">UI全体のテーマカラーを管理します。変更は全ページへ即時反映されます。</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">カラーピッカー</div>
+        <div class="swatch-row">
+          <div class="swatch"><input type="color" id="th-bg"><label>背景色</label></div>
+          <div class="swatch"><input type="color" id="th-outline"><label>輪郭色</label></div>
+          <div class="swatch"><input type="color" id="th-btn"><label>ボタン色</label></div>
+          <div class="swatch"><input type="color" id="th-text"><label>文字色</label></div>
+        </div>
+        <div class="field" style="margin-top:18px;">
+          <label for="th-text-input">入力形式 (背景色,輪郭色,ボタン色,文字色)</label>
+          <input type="text" id="th-text-input" placeholder="#111111,#00ffaa,#0066ff,#ffffff">
+        </div>
+        <div class="btnrow">
+          <button class="btn-primary" id="th-apply">適用</button>
+          <button class="btn-ghost btn-sm" id="th-reset">初期値に戻す</button>
+        </div>
+        <div class="errbox hidden" id="th-err"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">テーマコード</div>
+        <p class="page-desc" style="margin-bottom:14px;">プリセットのテーマコードを入力・クリックして即時適用できます。</p>
+        <div class="theme-presets" id="th-presets"></div>
+        <div class="field" style="margin-top:20px;">
+          <label>現在の配色 (CSS変数)</label>
+          <div class="kv" id="th-current"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  </main>
+
+</div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+/* ============================================================
+   連鎖暗号台帳 — コアロジック (BigInt 任意精度演算)
+   ============================================================ */
+
+function absBI(a){ return a < 0n ? -a : a; }
+
+function egcdPos(a, b){
+  if (b === 0n) return [a, 1n, 0n];
+  const [g, x1, y1] = egcdPos(b, a % b);
+  return [g, y1, x1 - (a / b) * y1];
+}
+function extGcd(a, b){
+  const sa = a < 0n ? -1n : 1n;
+  const sb = b < 0n ? -1n : 1n;
+  const [g, x0, y0] = egcdPos(absBI(a), absBI(b));
+  return { g, x: sa * x0, y: sb * y0 };
+}
+function gcdBI(a, b){
+  a = absBI(a); b = absBI(b);
+  while (b) { const t = a % b; a = b; b = t; }
+  return a;
+}
+function isqrt(n){
+  if (n < 0n) throw new Error('negative');
+  if (n < 2n) return n;
+  let x0 = n, x1 = (x0 + 1n) >> 1n;
+  while (x1 < x0){ x0 = x1; x1 = (x0 + n / x0) >> 1n; }
+  return x0;
+}
+function isPerfectSquare(n){
+  if (n < 0n) return false;
+  const r = isqrt(n);
+  return r * r === n;
+}
+function modPow(base, exp, mod){
+  base %= mod;
+  if (base < 0n) base += mod;
+  let result = 1n;
+  while (exp > 0n){
+    if (exp & 1n) result = (result * base) % mod;
+    exp >>= 1n;
+    base = (base * base) % mod;
+  }
+  return result;
+}
+function isPrime(n){
+  n = absBI(n);
+  if (n < 2n) return false;
+  const smallPrimes = [2n,3n,5n,7n,11n,13n,17n,19n,23n,29n,31n,37n];
+  for (const p of smallPrimes){
+    if (n === p) return true;
+    if (n % p === 0n) return false;
+  }
+  let d = n - 1n, r = 0n;
+  while (d % 2n === 0n){ d /= 2n; r += 1n; }
+  const witnesses = smallPrimes;
+  witnessLoop:
+  for (const a of witnesses){
+    if (a >= n) continue;
+    let x = modPow(a, d, n);
+    if (x === 1n || x === n - 1n) continue;
+    for (let i = 0n; i < r - 1n; i++){
+      x = (x * x) % n;
+      if (x === n - 1n) continue witnessLoop;
+    }
+    return false;
+  }
+  return true;
+}
+
+/* ---------- 文字コード対応表 ---------- */
+const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const DIGITS = '0123456789';
+const CHAR_TO_CODES = {};
+const CODE_TO_CHAR = {};
+for (let i = 0; i < ALPHA.length; i++){
+  const c = ALPHA[i]; const c1 = 10+i, c2 = 50+i;
+  CHAR_TO_CODES[c] = [c1,c2]; CODE_TO_CHAR[String(c1)] = c; CODE_TO_CHAR[String(c2)] = c;
+}
+for (let i = 0; i < DIGITS.length; i++){
+  const c = DIGITS[i]; const c1 = 36+i, c2 = 76+i;
+  CHAR_TO_CODES[c] = [c1,c2]; CODE_TO_CHAR[String(c1)] = c; CODE_TO_CHAR[String(c2)] = c;
+}
+// 記号 (空きコードを割り当て: 46,47,49,86〜95,97〜99 のうち12枠を使用)
+const SYMBOLS = [
+  { ch: ' ',  name: '半角スペース',       codes: [46, 86] },
+  { ch: ',',  name: 'コンマ',             codes: [47, 87] },
+  { ch: '.',  name: 'ピリオド',           codes: [49, 88] },
+  { ch: "'",  name: 'アポストロフィ',     codes: [89, 90] },
+  { ch: '!',  name: 'エクスクラメーション', codes: [91, 92] },
+  { ch: '?',  name: 'クエスチョンマーク', codes: [93, 94] },
+];
+for (const s of SYMBOLS){
+  CHAR_TO_CODES[s.ch] = s.codes;
+  CODE_TO_CHAR[String(s.codes[0])] = s.ch;
+  CODE_TO_CHAR[String(s.codes[1])] = s.ch;
+}
+const DUMMY_CODES = [48, 96];
+
+function randChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function randInt(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+/* ---------- 【暗号化】 ---------- */
+function encryptCore({a,b,p,l,N}){
+  a=BigInt(a); b=BigInt(b); p=BigInt(p); l=BigInt(l); N=BigInt(N);
+  const errors = [];
+  if (gcdBI(a,b) !== 1n) errors.push('a と b が互いに素ではありません (gcd(a,b) ≠ 1)');
+  if (absBI(p) < 3n) errors.push('|p| が 3 未満です');
+  if (absBI(N) < 2n) errors.push('|N| が 2 未満です');
+  if (errors.length) return { ok:false, errors };
+  const { x:n, y:m } = extGcd(a,b);
+  const alpha = b*p + n;
+  const beta = -a*p + m;
+  const gamma = beta*l + a*N;
+  const delta = -alpha*l + b*N;
+  return { ok:true, a,b,p,l,N, n,m, alpha,beta, gamma,delta };
+}
+
+/* ---------- 【復号】 ---------- */
+function decryptCore({gamma,delta,N,M}){
+  gamma=BigInt(gamma); delta=BigInt(delta); N=BigInt(N); M=BigInt(M);
+  if (gamma === delta) return { ok:false, errors:['γ = δ のため方程式が解けません'] };
+  const denom = gamma - delta;
+  const numA = N - delta*M;
+  const numB = gamma*M - N;
+  if (numA % denom !== 0n || numB % denom !== 0n){
+    return { ok:false, errors:['α, β が整数解を持ちません (割り切れません)'] };
+  }
+  const alpha = numA/denom, beta = numB/denom;
+  if (gcdBI(alpha,beta) !== 1n){
+    return { ok:false, errors:[`α,β が互いに素ではありません (gcd=${gcdBI(alpha,beta)})`] };
+  }
+  const { x, y } = extGcd(alpha,beta);
+  return { ok:true, alpha,beta,x,y };
+}
+
+/* ---------- 【文字変換】 ---------- */
+function textToNumericBlocks(S, dummyCount){
+  dummyCount = Number(dummyCount) || 0;
+  const tokens = []; const charLog = [];
+  for (const ch of S){
+    const upper = ch.toUpperCase();
+    if (!CHAR_TO_CODES[upper]) throw new Error(`文字 "${ch}" は文字コード対応表に存在しません (対応文字: A-Z, 0-9, 半角スペース, , . ' ! ?)`);
+    const codes = CHAR_TO_CODES[upper];
+    const chosen = randChoice(codes);
+    tokens.push(chosen);
+    charLog.push({ char: upper, chosen, candidates: codes });
+  }
+  const dummyLog = [];
+  for (let i=0;i<dummyCount;i++){
+    const d = randChoice(DUMMY_CODES);
+    const pos = randInt(0, tokens.length);
+    tokens.splice(pos,0,d);
+    dummyLog.push(d);
+  }
+  let blocks = null, attempt = 0; const maxAttempts = 200;
+  let workingTokens = tokens.slice();
+  const rejectLog = [];
+  while (attempt < maxAttempts){
+    attempt++;
+    const partition = randomPartition(workingTokens.length);
+    const candidateBlocks = []; let idx=0; let valid=true;
+    for (const size of partition){
+      const chunkTokens = workingTokens.slice(idx, idx+size); idx += size;
+      const numStr = chunkTokens.map(t=>String(t)).join('');
+      const val = BigInt(numStr);
+      if (isPrime(val) || isPerfectSquare(val)){
+        valid = false;
+        rejectLog.push({ numStr, reason: isPrime(val) ? '素数' : '平方数' });
+        break;
+      }
+      candidateBlocks.push(numStr);
+    }
+    if (valid){ blocks = candidateBlocks; break; }
+    const d = randChoice(DUMMY_CODES);
+    const pos = randInt(0, workingTokens.length);
+    workingTokens.splice(pos,0,d);
+    dummyLog.push(d);
+  }
+  if (!blocks) throw new Error('素数/平方数を回避したブロック分割に失敗しました (試行上限到達)');
+  return { blocks, tokens: workingTokens, charLog, dummyInsertedTotal: dummyLog.length, rejectLog, attempts: attempt };
+}
+
+function randomPartition(total){
+  if (total === 0) return [];
+  const MIN=3, MAX=6;
+  if (total < MIN) return [total];
+  for (let tries=0; tries<50; tries++){
+    const sizes = []; let remaining = total;
+    while (remaining > 0){
+      let size = randInt(MIN,MAX);
+      if (remaining - size < 0) size = remaining;
+      if (remaining - size > 0 && remaining - size < MIN){
+        size = remaining - MIN;
+        if (size < MIN) size = remaining;
+      }
+      sizes.push(size); remaining -= size;
+    }
+    if (sizes.every(s=>s>=1 && s<=MAX)) return sizes;
+  }
+  const sizes = []; let remaining = total;
+  while (remaining > 0){ const size = Math.min(MAX, remaining); sizes.push(size); remaining -= size; }
+  return sizes;
+}
+
+/* ---------- 【逆文字変換】 ---------- */
+function numericBlocksToText(blocksOrString){
+  let full;
+  if (Array.isArray(blocksOrString)) full = blocksOrString.join('');
+  else full = String(blocksOrString);
+  full = full.replace(/\s|,|\[|\]|"/g,'');
+  if (full.length % 2 !== 0) throw new Error('数値文字列の桁数が2の倍数ではありません');
+  let result=''; const removedDummies=[]; const mapLog=[];
+  for (let i=0;i<full.length;i+=2){
+    const code = full.slice(i,i+2);
+    if (code==='48' || code==='96'){ removedDummies.push(code); mapLog.push({code, type:'dummy'}); continue; }
+    const ch = CODE_TO_CHAR[code];
+    if (ch===undefined) throw new Error(`未知のコード "${code}" が見つかりました`);
+    result += ch;
+    mapLog.push({code, char:ch, type:'char'});
+  }
+  return { text: result, removedDummies, mapLog };
+}
+
+/* ---------- 素因数分解 & 連鎖暗号化用(a,b)選択 ---------- */
+function factorize(T){
+  let n = absBI(T); const factors = {}; let d = 2n;
+  while (d*d <= n){
+    while (n % d === 0n){ factors[d.toString()] = (factors[d.toString()]||0)+1; n /= d; }
+    d += (d===2n?1n:2n);
+  }
+  if (n>1n) factors[n.toString()] = (factors[n.toString()]||0)+1;
+  return factors;
+}
+function bestCoprimeFactorPair(T){
+  T = absBI(T);
+  if (T <= 1n) return { a:1n, b:T };
+  const factors = factorize(T);
+  const primePowers = Object.entries(factors).map(([p,e])=>BigInt(p)**BigInt(e));
+  const k = primePowers.length;
+  let best = null; const total = 1 << k;
+  for (let mask=0; mask<total; mask++){
+    let a = 1n;
+    for (let i=0;i<k;i++){ if (mask & (1<<i)) a *= primePowers[i]; }
+    const b = T/a; const diff = absBI(a-b);
+    if (best===null || diff < best.diff) best = { a,b,diff };
+  }
+  return { a: best.a, b: best.b };
+}
+function randomOneDigit(excludeZero=true){
+  let v; do { v = randInt(-9,9); } while (excludeZero && v===0);
+  return BigInt(v);
+}
+/* 桁数指定つきの乱数: 符号はランダム、絶対値はちょうどdigits桁 (digits=1のときは従来どおり 1〜9) */
+function randomDigitsBig(digits){
+  let s = String(randInt(1,9));
+  for (let i=1;i<digits;i++) s += String(randInt(0,9));
+  const v = BigInt(s);
+  return randInt(0,1) === 0 ? -v : v;
+}
+function pickP(digits=1){
+  let p; do { p = randomDigitsBig(digits); } while (absBI(p) < 3n);
+  return p;
+}
+function pickL(N, digits=1){
+  let l, tries=0;
+  do { l = randomDigitsBig(digits); tries++; if (tries>500) throw new Error('gcd(l,N)=1を満たすlが見つかりません'); }
+  while (gcdBI(l, BigInt(N)) !== 1n);
+  return l;
+}
+
+/* ---------- 【連鎖暗号化】(1ブロック分) ---------- */
+function chainEncryptBlock(numStr, Ns, onLog, opts){
+  const log = onLog || function(){};
+  const pDigits = (opts && opts.pDigits) || 1, lDigits = (opts && opts.lDigits) || 1;
+  const count = Ns.length;
+  const T = BigInt(numStr);
+  const stages = [];
+  log(`T=${T} を素因数分解し、|a-b|最小の互いに素な組を探索します`);
+  const { a:a1, b:b1 } = bestCoprimeFactorPair(T);
+  log(`  → 初期値 (a,b) = (${a1}, ${b1})  [gcd=${gcdBI(a1,b1)}]`);
+  let prevA = a1, prevB = b1;
+  for (let i=1;i<=count;i++){
+    const N = BigInt(Ns[i-1]);
+    log(`--- Stage ${i}/${count} 開始: a=${prevA}, b=${prevB}, N=${N} ---`);
+    let stageResult = null;
+    for (let attempt=0; attempt<300; attempt++){
+      const p = pickP(pDigits); const l = pickL(N, lDigits);
+      const enc = encryptCore({ a:prevA, b:prevB, p, l, N });
+      if (!enc.ok){
+        log(`  試行#${attempt+1}: p=${p}, l=${l} → 却下 (${enc.errors.join(' / ')})`);
+        continue;
+      }
+      if (i < count && gcdBI(enc.gamma, enc.delta) !== 1n){
+        log(`  試行#${attempt+1}: p=${p}, l=${l} → γ=${enc.gamma}, δ=${enc.delta} (gcd(γ,δ)=${gcdBI(enc.gamma,enc.delta)} ≠ 1 のため次段に使えず再試行)`);
+        continue;
+      }
+      log(`  試行#${attempt+1}: p=${p}, l=${l} → 採用 (n=${enc.n}, m=${enc.m}, α=${enc.alpha}, β=${enc.beta}, γ=${enc.gamma}, δ=${enc.delta})`);
+      stageResult = enc; break;
+    }
+    if (!stageResult){
+      log(`  ✗ Stage${i}: 300回の試行で条件を満たすp,lが見つかりませんでした`);
+      throw new Error(`Stage${i}: 条件を満たすp,lが見つかりませんでした (N=${N})。Nの値を変えて再試行してください。`);
+    }
+    const M = stageResult.alpha + stageResult.beta;
+    log(`  ✓ Stage${i} 確定: γ=${stageResult.gamma}, δ=${stageResult.delta}, M=α+β=${M}`);
+    stages.push({ stage:i, a:prevA, b:prevB, p:stageResult.p, l:stageResult.l, N,
+      n:stageResult.n, m:stageResult.m, alpha:stageResult.alpha, beta:stageResult.beta,
+      gamma:stageResult.gamma, delta:stageResult.delta, M });
+    prevA = stageResult.gamma; prevB = stageResult.delta;
+  }
+  log(`=== ブロック完了: T=${T} → γ=${stages[count-1].gamma}, δ=${stages[count-1].delta} ===`);
+  return { T, initialFactor:{a:a1,b:b1}, stages, final:{ gamma: stages[count-1].gamma, delta: stages[count-1].delta, M: stages[count-1].M } };
+}
+// count(段数)が多い場合に画面がフリーズしないよう、Stage完了ごとに制御をブラウザへ返す(onYield)版。
+// 計算方法(各Stage内のロジック)はchainEncryptBlockと完全に同一で、Stageの区切りでawaitを挟むだけ。
+async function chainEncryptBlockAsync(numStr, Ns, onLog, onYield, opts){
+  const log = onLog || function(){};
+  const pDigits = (opts && opts.pDigits) || 1, lDigits = (opts && opts.lDigits) || 1;
+  const yieldTick = onYield || (async()=>{});
+  const count = Ns.length;
+  const T = BigInt(numStr);
+  const stages = [];
+  log(`T=${T} を素因数分解し、|a-b|最小の互いに素な組を探索します`);
+  const { a:a1, b:b1 } = bestCoprimeFactorPair(T);
+  log(`  → 初期値 (a,b) = (${a1}, ${b1})  [gcd=${gcdBI(a1,b1)}]`);
+  await yieldTick();
+  let prevA = a1, prevB = b1;
+  for (let i=1;i<=count;i++){
+    const N = BigInt(Ns[i-1]);
+    log(`--- Stage ${i}/${count} 開始: a=${prevA}, b=${prevB}, N=${N} ---`);
+    let stageResult = null;
+    for (let attempt=0; attempt<300; attempt++){
+      const p = pickP(pDigits); const l = pickL(N, lDigits);
+      const enc = encryptCore({ a:prevA, b:prevB, p, l, N });
+      if (!enc.ok){
+        log(`  試行#${attempt+1}: p=${p}, l=${l} → 却下 (${enc.errors.join(' / ')})`);
+        continue;
+      }
+      if (i < count && gcdBI(enc.gamma, enc.delta) !== 1n){
+        log(`  試行#${attempt+1}: p=${p}, l=${l} → γ=${enc.gamma}, δ=${enc.delta} (gcd(γ,δ)=${gcdBI(enc.gamma,enc.delta)} ≠ 1 のため次段に使えず再試行)`);
+        continue;
+      }
+      log(`  試行#${attempt+1}: p=${p}, l=${l} → 採用 (n=${enc.n}, m=${enc.m}, α=${enc.alpha}, β=${enc.beta}, γ=${enc.gamma}, δ=${enc.delta})`);
+      stageResult = enc; break;
+    }
+    if (!stageResult){
+      log(`  ✗ Stage${i}: 300回の試行で条件を満たすp,lが見つかりませんでした`);
+      await yieldTick();
+      throw new Error(`Stage${i}: 条件を満たすp,lが見つかりませんでした (N=${N})。Nの値を変えて再試行してください。`);
+    }
+    const M = stageResult.alpha + stageResult.beta;
+    log(`  ✓ Stage${i} 確定: γ=${stageResult.gamma}, δ=${stageResult.delta}, M=α+β=${M}`);
+    stages.push({ stage:i, a:prevA, b:prevB, p:stageResult.p, l:stageResult.l, N,
+      n:stageResult.n, m:stageResult.m, alpha:stageResult.alpha, beta:stageResult.beta,
+      gamma:stageResult.gamma, delta:stageResult.delta, M });
+    prevA = stageResult.gamma; prevB = stageResult.delta;
+    await yieldTick(); // Stageごとにログを反映・ブラウザへ制御を戻す
+  }
+  log(`=== ブロック完了: T=${T} → γ=${stages[count-1].gamma}, δ=${stages[count-1].delta} ===`);
+  return { T, initialFactor:{a:a1,b:b1}, stages, final:{ gamma: stages[count-1].gamma, delta: stages[count-1].delta, M: stages[count-1].M } };
+}
+
+/* ---------- 【連鎖復号】(1ブロック分) ---------- */
+function chainDecryptBlock(finalGamma, finalDelta, NMpairs, onLog){
+  const log = onLog || function(){};
+  const count = NMpairs.length;
+  let gamma = BigInt(finalGamma), delta = BigInt(finalDelta);
+  log(`復号開始: γ=${gamma}, δ=${delta} (全${count}段)`);
+  const history = [];
+  for (let i=count;i>=1;i--){
+    const { N, M } = NMpairs[i-1];
+    log(`--- Stage ${i}: N=${N}, M=${M} で復号 (γ=${gamma}, δ=${delta}) ---`);
+    const dec = decryptCore({ gamma, delta, N:BigInt(N), M:BigInt(M) });
+    if (!dec.ok){
+      log(`  ✗ 失敗: ${dec.errors.join(' / ')}`);
+      throw new Error(`第${i}段の復号に失敗しました: ${dec.errors.join(', ')}`);
+    }
+    log(`  ✓ α=${dec.alpha}, β=${dec.beta} → 特殊解 (x,y)=(${dec.x}, ${dec.y})`);
+    history.push({ stage:i, gamma, delta, N:BigInt(N), M:BigInt(M), alpha:dec.alpha, beta:dec.beta, x:dec.x, y:dec.y });
+    gamma = dec.x; delta = dec.y;
+  }
+  const x0 = gamma, y0 = delta;
+  log(`=== 復号完了: x0=${x0}, y0=${y0}, T=x0*y0=${x0*y0} ===`);
+  return { history, x0, y0, T: x0*y0 };
+}
+// count(段数)が多い場合に画面がフリーズしないよう、Stageごとに制御をブラウザへ返す(onYield)版。
+// 計算方法はchainDecryptBlockと完全に同一で、Stageの区切りでawaitを挟むだけ。
+async function chainDecryptBlockAsync(finalGamma, finalDelta, NMpairs, onLog, onYield){
+  const log = onLog || function(){};
+  const yieldTick = onYield || (async()=>{});
+  const count = NMpairs.length;
+  let gamma = BigInt(finalGamma), delta = BigInt(finalDelta);
+  log(`復号開始: γ=${gamma}, δ=${delta} (全${count}段)`);
+  await yieldTick();
+  const history = [];
+  for (let i=count;i>=1;i--){
+    const { N, M } = NMpairs[i-1];
+    log(`--- Stage ${i}: N=${N}, M=${M} で復号 (γ=${gamma}, δ=${delta}) ---`);
+    const dec = decryptCore({ gamma, delta, N:BigInt(N), M:BigInt(M) });
+    if (!dec.ok){
+      log(`  ✗ 失敗: ${dec.errors.join(' / ')}`);
+      await yieldTick();
+      throw new Error(`第${i}段の復号に失敗しました: ${dec.errors.join(', ')}`);
+    }
+    log(`  ✓ α=${dec.alpha}, β=${dec.beta} → 特殊解 (x,y)=(${dec.x}, ${dec.y})`);
+    history.push({ stage:i, gamma, delta, N:BigInt(N), M:BigInt(M), alpha:dec.alpha, beta:dec.beta, x:dec.x, y:dec.y });
+    gamma = dec.x; delta = dec.y;
+    await yieldTick();
+  }
+  const x0 = gamma, y0 = delta;
+  log(`=== 復号完了: x0=${x0}, y0=${y0}, T=x0*y0=${x0*y0} ===`);
+  return { history, x0, y0, T: x0*y0 };
+}
+
+/* ---------- 1段分の展開 (共通ロジック): (γ,δ) から候補(α,β)を列挙 ---------- */
+function searchOneLevelCandidates(gamma, delta, kRange, nRange){
+  const results = [];
+  if (gamma === delta) return results;
+  // extGcd(gamma,delta) は N に依存しないため、本来はこの1段につき1回で十分。
+  // 以前はNのループの内側で毎回計算しており、|N|の最大値を広げるほど
+  // 無駄な再計算が (2*nRange+1) 倍に増えて探索が遅くなっていた。ループの外に出して高速化する。
+  const { g, x:x0, y:y0 } = extGcd(gamma, delta);
+  for (let N=-nRange; N<=nRange; N++){
+    if (Math.abs(N) < 2) continue;
+    const NB = BigInt(N);
+    if (NB % g !== 0n) continue;
+    const scale = NB / g;
+    const alpha0N = x0*scale, beta0N = y0*scale;
+    for (let k=-kRange; k<=kRange; k++){
+      const kB = BigInt(k);
+      const alphaN = delta*kB + alpha0N;
+      const betaN = -gamma*kB + beta0N;
+      if (gcdBI(alphaN, betaN) !== 1n) continue;
+      results.push({ alpha:alphaN, beta:betaN, N:NB, k:kB });
+    }
+  }
+  return results;
+}
+
+/* ---------- 【連鎖解読】(鍵なし探索, 全段BFS) ---------- */
+function chainDecodeSearch(gamma0, delta0, count, kRange, nRange, excludeSet, onLog){
+  const log = onLog || function(){};
+  log(`探索開始: 深さ1〜${count}, |k|≤${kRange}, 2≤|N|≤${nRange} (初期 γ=${gamma0}, δ=${delta0})`);
+  let frontier = [{ gamma:gamma0, delta:delta0, path:[] }];
+  const SAMPLE_LIMIT = 40;
+  for (let depth=1; depth<=count; depth++){
+    log(`Depth ${depth}: フロンティア(展開元)ノード数=${frontier.length}`);
+    const nextFrontier = [];
+    let sampled = 0;
+    for (const node of frontier){
+      const children = searchOneLevelCandidates(node.gamma, node.delta, kRange, nRange);
+      for (const c of children){
+        if (sampled < SAMPLE_LIMIT){
+          log(`  (γ=${node.gamma}, δ=${node.delta}) × [N=${c.N}, k=${c.k}] → α=${c.alpha}, β=${c.beta}`);
+          sampled++;
+          if (sampled === SAMPLE_LIMIT) log(`  ...以降 このDepthの個別ログは省略 (件数が多いため)`);
+        }
+        nextFrontier.push({ gamma:c.alpha, delta:c.beta, path:[...node.path, c] });
+      }
+    }
+    frontier = nextFrontier;
+    log(`Depth ${depth}: 生成された子ノード数=${frontier.length}`);
+    if (frontier.length > 20000){
+      log(`  ⚠ フロンティアが20000件を超えたため打ち切りました`);
+      break;
+    }
+  }
+  const candidates = [];
+  const seen = new Set();
+  for (const node of frontier){
+    const T = absBI(node.gamma * node.delta);
+    const key = T.toString();
+    if (excludeSet && excludeSet.has(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let text = null;
+    try { text = numericBlocksToText(T.toString()).text; } catch(e){ text = null; }
+    candidates.push({ T, text, path: node.path });
+  }
+  log(`探索終了: 候補${candidates.length}件 (うち文字列化成功 ${candidates.filter(c=>c.text).length}件)`);
+  return candidates;
+}
+// フロンティアが広い・countが大きい場合に画面がフリーズしないよう、
+// Depthの区切り、および1Depth内でもノードを一定件数処理するごとに
+// 制御をブラウザへ返す(onYield)版。計算方法はchainDecodeSearchと完全に同一。
+async function chainDecodeSearchAsync(gamma0, delta0, count, kRange, nRange, excludeSet, onLog, onYield){
+  const log = onLog || function(){};
+  const yieldTick = onYield || (async()=>{});
+  const YIELD_EVERY_NODES = 25; // このノード数ごとに1回ブラウザへ制御を返す
+  log(`探索開始: 深さ1〜${count}, |k|≤${kRange}, 2≤|N|≤${nRange} (初期 γ=${gamma0}, δ=${delta0})`);
+  await yieldTick();
+  let frontier = [{ gamma:gamma0, delta:delta0, path:[] }];
+  const SAMPLE_LIMIT = 40;
+  for (let depth=1; depth<=count; depth++){
+    log(`Depth ${depth}: フロンティア(展開元)ノード数=${frontier.length}`);
+    await yieldTick();
+    const nextFrontier = [];
+    let sampled = 0;
+    let processed = 0;
+    for (const node of frontier){
+      const children = searchOneLevelCandidates(node.gamma, node.delta, kRange, nRange);
+      for (const c of children){
+        if (sampled < SAMPLE_LIMIT){
+          log(`  (γ=${node.gamma}, δ=${node.delta}) × [N=${c.N}, k=${c.k}] → α=${c.alpha}, β=${c.beta}`);
+          sampled++;
+          if (sampled === SAMPLE_LIMIT) log(`  ...以降 このDepthの個別ログは省略 (件数が多いため)`);
+        }
+        nextFrontier.push({ gamma:c.alpha, delta:c.beta, path:[...node.path, c] });
+      }
+      processed++;
+      if (processed % YIELD_EVERY_NODES === 0) await yieldTick();
+    }
+    frontier = nextFrontier;
+    log(`Depth ${depth}: 生成された子ノード数=${frontier.length}`);
+    await yieldTick();
+    if (frontier.length > 20000){
+      log(`  ⚠ フロンティアが20000件を超えたため打ち切りました`);
+      break;
+    }
+  }
+  const candidates = [];
+  const seen = new Set();
+  let dedupProcessed = 0;
+  for (const node of frontier){
+    const T = absBI(node.gamma * node.delta);
+    const key = T.toString();
+    if (excludeSet && excludeSet.has(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let text = null;
+    try { text = numericBlocksToText(T.toString()).text; } catch(e){ text = null; }
+    candidates.push({ T, text, path: node.path });
+    dedupProcessed++;
+    if (dedupProcessed % YIELD_EVERY_NODES === 0) await yieldTick();
+  }
+  log(`探索終了: 候補${candidates.length}件 (うち文字列化成功 ${candidates.filter(c=>c.text).length}件)`);
+  return candidates;
+}
+
+/* ============================================================
+   UI ヘルパー
+   ============================================================ */
+const $ = id => document.getElementById(id);
+
+function showToast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._tm);
+  showToast._tm = setTimeout(()=> t.classList.remove('show'), 1800);
+}
+
+function copyText(str){
+  if (!str) { showToast('コピーする内容がありません'); return; }
+  const done = () => showToast('コピーしました');
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(str).then(done).catch(()=>fallbackCopy(str, done));
+  } else {
+    fallbackCopy(str, done);
+  }
+}
+function fallbackCopy(str, done){
+  const ta = document.createElement('textarea');
+  ta.value = str; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e){ showToast('コピーに失敗しました'); }
+  document.body.removeChild(ta);
+}
+
+function setError(id, err){
+  const box = $(id);
+  if (!err){ box.classList.add('hidden'); box.textContent=''; return; }
+  box.classList.remove('hidden');
+  box.textContent = (err instanceof Error) ? err.message : String(err);
+}
+
+function parseBigIntField(str, fieldName){
+  const s = String(str).trim();
+  if (!/^-?\d+$/.test(s)) throw new Error(`${fieldName} は整数で入力してください (入力値: "${str}")`);
+  return BigInt(s);
+}
+
+function parseArrayLike(str){
+  return String(str)
+    .split(/[,\n\[\]"'\s]+/)
+    .map(s=>s.trim())
+    .filter(s=>s.length>0);
+}
+
+/* Mデータ入力の解釈: [[...],[...]] (ブロック別) / [...] または a,b,c (全ブロック共通)。空欄ならnull */
+function parseMInput(str){
+  let t = String(str||'').trim();
+  if (!t) return null;
+  t = t.replace(/^M\s*=\s*/i, '');
+  let v;
+  try { v = JSON.parse(t); }
+  catch(e){ try { v = JSON.parse('[' + t.replace(/^\[|\]$/g,'') + ']'); } catch(e2){ throw new Error('Mの形式が正しくありません (例: [[13,22,-18,11],[5,-9,7,31]])'); } }
+  const chk = (arr, where)=>{
+    if (!Array.isArray(arr) || !arr.length) throw new Error(`M${where}が空、または配列ではありません`);
+    return arr.map(x=>{ const sx = String(x).trim(); if (!/^-?\d+$/.test(sx)) throw new Error(`M${where}に不正な値があります: "${x}"`); return sx; });
+  };
+  if (!Array.isArray(v) || !v.length) throw new Error('Mが空です');
+  if (v.every(Array.isArray)) return { perBlock: v.map((a,i)=>chk(a, `[${i}]`)) };
+  return { shared: chk(v, '') };
+}
+function parseKeySet(str){
+  const s = String(str).trim();
+  const m = s.match(/^C(\d+)\s*\|\s*N=([^|]+?)(?:\s*\|\s*M=(.+))?$/i);
+  if (!m) throw new Error('鍵セット文字列の形式が正しくありません (例: C4|N=7,5,-6,4)');
+  const count = parseInt(m[1], 10);
+  const Ns = m[2].split(',').map(x=>x.trim()).filter(x=>x.length).map(x=>{
+    if (!/^-?\d+$/.test(x)) throw new Error(`N列に不正な値があります: "${x}"`);
+    return x;
+  });
+  const Ms = m[3] ? m[3].split(',').map(x=>x.trim()).filter(x=>x.length).map(x=>{
+    if (!/^-?\d+$/.test(x)) throw new Error(`M列に不正な値があります: "${x}"`);
+    return x;
+  }) : null;
+  if (Ns.length !== count) throw new Error(`count(${count}) と N列の個数(${Ns.length}) が一致しません`);
+  if (Ms && Ms.length !== count) throw new Error(`count(${count}) と M列の個数(${Ms.length}) が一致しません`);
+  return { count, Ns, Ms };
+}
+
+/* ---------- 計算ログパネル (研究用: 各連鎖系ページで使用) ---------- */
+/* ---------- 処理時間計測 ---------- */
+function formatDuration(ms){
+  if (ms < 1000) return `${ms.toFixed(2)} ms`;
+  return `${(ms/1000).toFixed(2)} 秒`;
+}
+function reportTiming(boxId, valueId, t0){
+  const dt = performance.now() - t0;
+  const box = $(boxId);
+  if (box) box.style.display = 'inline-flex';
+  const val = $(valueId);
+  if (val) val.textContent = formatDuration(dt);
+  return dt;
+}
+function reportTimingValueOnly(valueId, t0){
+  const dt = performance.now() - t0;
+  const val = $(valueId);
+  if (val) val.textContent = formatDuration(dt);
+  return dt;
+}
+
+class LogPanel {
+  constructor(boxId, countId){
+    this.boxId = boxId; this.countId = countId;
+    this.buffer = [];
+    this.total = 0;
+  }
+  push(msg){
+    this.buffer.push(msg);
+  }
+  flush(){
+    const box = $(this.boxId);
+    if (!box) return;
+    if (this.buffer.length){
+      const frag = this.buffer.map(m => `<div class="logline">${escapeHtml(m)}</div>`).join('');
+      box.insertAdjacentHTML('beforeend', frag);
+      this.total += this.buffer.length;
+      this.buffer = [];
+      const MAX_LINES = 4000;
+      while (box.children.length > MAX_LINES){ box.removeChild(box.firstChild); }
+      box.scrollTop = box.scrollHeight;
+    }
+    const cnt = $(this.countId);
+    if (cnt) cnt.textContent = `${this.total} 行`;
+  }
+  clear(){
+    const box = $(this.boxId);
+    if (box) box.innerHTML = '';
+    this.buffer = []; this.total = 0;
+    const cnt = $(this.countId);
+    if (cnt) cnt.textContent = '0 行';
+  }
+}
+
+function kvRow(k, v){
+  return `<div class="kv-row"><span class="k">${escapeHtml(k)}</span><span class="v">${escapeHtml(String(v))}</span></div>`;
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ============================================================
+   タブ / ナビゲーション
+   ============================================================ */
+const PAGES = [
+  { id:'home', label:'ホーム', num:'00', title:'ホーム', desc:'全機能への入口' },
+  { id:'romaji', label:'ローマ字変換', num:'01-A', title:'ローマ字変換', desc:'かな → ローマ字 (自動変換)' },
+  { id:'convert', label:'文字変換', num:'01', title:'文字変換', desc:'原文 → 数値文字列配列' },
+  { id:'deconvert', label:'逆文字変換', num:'01r', title:'逆文字変換', desc:'数値文字列 → 原文' },
+  { id:'hiragana', label:'ひらがな変換', num:'01-B', title:'ひらがな変換', desc:'ローマ字 → ひらがな (自動変換)' },
+  { id:'encrypt', label:'暗号化', num:'02', title:'暗号化', desc:'(a,b,p,l,N) → (γ,δ)' },
+  { id:'decrypt', label:'復号', num:'02r', title:'復号', desc:'(γ,δ,N,M) → (x,y)' },
+  { id:'chainenc', label:'連鎖暗号化', num:'03', title:'連鎖暗号化', desc:'多段の暗号化を連鎖させる' },
+  { id:'chaindec', label:'連鎖復号', num:'03r', title:'連鎖復号', desc:'連鎖暗号文 → 原文復元' },
+  { id:'chaindecode', label:'連鎖解読', num:'04', title:'連鎖解読', desc:'鍵なしでの候補探索' },
+  { id:'keymgmt', label:'鍵管理', num:'05', title:'鍵管理', desc:'count, N列, M列の一括管理 / 乱数生成' },
+  { id:'theme', label:'配色設定', num:'06', title:'配色設定', desc:'UI全体のテーマカラー' },
+];
+
+function gotoPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  const target = $('page-' + id);
+  if (target) target.classList.add('active');
+  const btn = document.querySelector(`.tab-btn[data-goto="${id}"]`);
+  if (btn){
+    btn.classList.add('active');
+    if (typeof btn.scrollIntoView === 'function'){
+      btn.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+    }
+  }
+  $('content').scrollTop = 0;
+}
+
+document.querySelectorAll('[data-goto]').forEach(el=>{
+  el.addEventListener('click', ()=> gotoPage(el.getAttribute('data-goto')));
+});
+
+function buildNavGrid(){
+  const grid = $('navgrid');
+  grid.innerHTML = PAGES.filter(p=>p.id!=='home').map(p => `
+    <button class="navcard" data-goto="${p.id}">
+      <span class="num">${p.num}</span>
+      <span class="ttl">${p.label}</span>
+      <span class="dsc">${p.desc}</span>
+    </button>
+  `).join('');
+  grid.querySelectorAll('[data-goto]').forEach(el=>{
+    el.addEventListener('click', ()=> gotoPage(el.getAttribute('data-goto')));
+  });
+}
+buildNavGrid();
+
+/* ============================================================
+   チェーン・ビジュアル (署名SVG要素)
+   ============================================================ */
+function hexPath(cx, cy, r){
+  const pts = [];
+  for (let i=0;i<6;i++){
+    const ang = Math.PI/180 * (60*i - 30);
+    pts.push(`${(cx + r*Math.cos(ang)).toFixed(2)},${(cy + r*Math.sin(ang)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+function buildBrandChain(svgSelector, count, r, gap){
+  const g = document.querySelector(svgSelector);
+  if (!g) return;
+  let html = '';
+  const cy = r + 2;
+  for (let i=0;i<count;i++){
+    const cx = r + 2 + i*gap;
+    html += `<polygon points="${hexPath(cx,cy,r)}" fill="none" stroke="var(--outline)" stroke-width="2"/>`;
+    if (i < count-1){
+      html += `<line x1="${cx+r}" y1="${cy}" x2="${cx+gap-r}" y2="${cy}" stroke="var(--outline)" stroke-width="2" stroke-dasharray="2 3"/>`;
+    }
+  }
+  g.innerHTML = html;
+  const svg = g.closest('svg');
+  const w = r*2 + 2 + (count-1)*gap + 2;
+  svg.setAttribute('viewBox', `0 0 ${w} ${r*2+4}`);
+}
+buildBrandChain('#brandChain', 3, 8, 13);
+buildBrandChain('#heroChain', 4, 20, 32);
+
+function renderChainViz(container, stages){
+  container.innerHTML = `<div class="chain-viz">` + stages.map((s, i) => `
+    <div class="chain-node">
+      <div class="chain-hex">
+        <svg viewBox="0 0 46 46"><polygon points="${hexPath(23,23,20)}" fill="var(--outline)"/></svg>
+        <span class="lbl">${i+1}</span>
+      </div>
+      <span class="cap">Stage ${i+1}</span>
+      <span class="val" title="γ=${s.gamma}">γ=${s.gamma}</span>
+      <span class="val" title="δ=${s.delta}">δ=${s.delta}</span>
+    </div>
+    ${i < stages.length-1 ? '<div class="chain-link-line"></div>' : ''}
+  `).join('') + `</div>`;
+}
+
+/* ============================================================
+   Page: 文字変換
+   ============================================================ */
+$('cv-run').addEventListener('click', ()=>{
+  setError('cv-err', null);
+  const _t0 = performance.now();
+  try {
+    const S = $('cv-input').value.trim();
+    if (!S) throw new Error('原文文字列を入力してください');
+    const dummy = $('cv-dummy').value.trim();
+    if (!/^\d+$/.test(dummy)) throw new Error('dummy数は0以上の整数で入力してください');
+    const r = textToNumericBlocks(S, dummy);
+    $('cv-output').value = JSON.stringify(r.blocks, null, 2);
+    const charRows = r.charLog.map(c => kvRow(c.char, `${c.chosen}  (候補: ${c.candidates.join(', ')})`)).join('');
+    $('cv-calc').innerHTML = `
+      <div class="stage-block"><div class="stage-label">① 文字→数値</div><div class="kv">${charRows}</div></div>
+      <div class="stage-block"><div class="stage-label">② ダミービット挿入</div><div class="kv">${kvRow('挿入数', r.dummyInsertedTotal)}${kvRow('使用ビット', '48 または 96')}</div></div>
+      <div class="stage-block"><div class="stage-label">③④ ブロック分割 / 素数・平方数回避</div><div class="kv">${kvRow('試行回数', r.attempts)}${r.rejectLog.map(x=>kvRow('再試行', `${x.numStr} は${x.reason}のため回避`)).join('')}${r.blocks.map((b,i)=>kvRow(`Block${i+1}`, b)).join('')}</div></div>
+    `;
+    $('cv-calc-wrap').open = true;
+    reportTiming('cv-timing', 'cv-timing-value', _t0);
+  } catch(e){ setError('cv-err', e); $('cv-output').value=''; $('cv-calc').innerHTML=''; reportTiming('cv-timing', 'cv-timing-value', _t0); }
+});
+$('cv-clear').addEventListener('click', ()=>{
+  $('cv-input').value=''; $('cv-dummy').value='2'; $('cv-output').value=''; $('cv-calc').innerHTML=''; setError('cv-err', null);
+  $('cv-timing').style.display='none';
+});
+$('cv-copy').addEventListener('click', ()=> copyText($('cv-output').value));
+
+/* ============================================================
+   Page: 逆文字変換
+   ============================================================ */
+$('dc-run').addEventListener('click', ()=>{
+  setError('dc-err', null);
+  const _t0 = performance.now();
+  try {
+    const raw = $('dc-input').value.trim();
+    if (!raw) throw new Error('数値文字列を入力してください');
+    const r = numericBlocksToText(raw);
+    $('dc-output').value = r.text;
+    $('dc-calc').innerHTML = `
+      <div class="stage-block"><div class="stage-label">2桁ずつ復号</div><div class="kv">${r.mapLog.map(m=> m.type==='dummy' ? kvRow(m.code, 'ダミービット(除去)') : kvRow(m.code, m.char)).join('')}</div></div>
+      <div class="stage-block"><div class="stage-label">除去されたダミービット</div><div class="kv">${kvRow('件数', r.removedDummies.length)}</div></div>
+    `;
+    $('dc-calc-wrap').open = true;
+    reportTiming('dc-timing', 'dc-timing-value', _t0);
+  } catch(e){ setError('dc-err', e); $('dc-output').value=''; $('dc-calc').innerHTML=''; reportTiming('dc-timing', 'dc-timing-value', _t0); }
+});
+$('dc-clear').addEventListener('click', ()=>{
+  $('dc-input').value=''; $('dc-output').value=''; $('dc-calc').innerHTML=''; setError('dc-err', null);
+  $('dc-timing').style.display='none';
+});
+$('dc-copy').addEventListener('click', ()=> copyText($('dc-output').value));
+
+/* ============================================================
+   Page: 暗号化
+   ============================================================ */
+$('en-run').addEventListener('click', ()=>{
+  setError('en-err', null);
+  const _t0 = performance.now();
+  try {
+    const a = parseBigIntField($('en-a').value, 'a');
+    const b = parseBigIntField($('en-b').value, 'b');
+    const p = parseBigIntField($('en-p').value, 'p');
+    const l = parseBigIntField($('en-l').value, 'l');
+    const N = parseBigIntField($('en-N').value, 'N');
+    const r = encryptCore({a,b,p,l,N});
+    if (!r.ok){ throw new Error(r.errors.join(' / ')); }
+    $('en-out-gamma').value = r.gamma.toString();
+    $('en-out-delta').value = r.delta.toString();
+    $('en-calc').innerHTML = `<div class="kv">
+      ${kvRow('gcd(a,b)', gcdBI(a,b))}
+      ${kvRow('(n,m)', `(${r.n}, ${r.m})`)}
+      ${kvRow('α = bp+n', r.alpha)}
+      ${kvRow('β = -ap+m', r.beta)}
+      ${kvRow('γ = βl+aN', r.gamma)}
+      ${kvRow('δ = -αl+bN', r.delta)}
+    </div>`;
+    $('en-calc-wrap').open = true;
+    reportTiming('en-timing', 'en-timing-value', _t0);
+  } catch(e){ setError('en-err', e); $('en-out-gamma').value=''; $('en-out-delta').value=''; $('en-calc').innerHTML=''; reportTiming('en-timing', 'en-timing-value', _t0); }
+});
+$('en-clear').addEventListener('click', ()=>{
+  ['en-a','en-b','en-p','en-l','en-N'].forEach(id=>$(id).value='');
+  $('en-out-gamma').value=''; $('en-out-delta').value=''; $('en-calc').innerHTML=''; setError('en-err', null);
+  $('en-timing').style.display='none';
+});
+$('en-copy').addEventListener('click', ()=> copyText(`γ=${$('en-out-gamma').value}, δ=${$('en-out-delta').value}`));
+
+/* ============================================================
+   Page: 復号
+   ============================================================ */
+$('de-run').addEventListener('click', ()=>{
+  setError('de-err', null);
+  const _t0 = performance.now();
+  try {
+    const gamma = parseBigIntField($('de-gamma').value, 'γ');
+    const delta = parseBigIntField($('de-delta').value, 'δ');
+    const N = parseBigIntField($('de-N').value, 'N');
+    const M = parseBigIntField($('de-M').value, 'M');
+    const r = decryptCore({gamma,delta,N,M});
+    if (!r.ok){ throw new Error(r.errors.join(' / ')); }
+    $('de-out-x').value = r.x.toString();
+    $('de-out-y').value = r.y.toString();
+    $('de-calc').innerHTML = `<div class="kv">
+      ${kvRow('α', r.alpha)}
+      ${kvRow('β', r.beta)}
+      ${kvRow('特殊解 (x,y)', `(${r.x}, ${r.y})`)}
+    </div>`;
+    $('de-calc-wrap').open = true;
+    reportTiming('de-timing', 'de-timing-value', _t0);
+  } catch(e){ setError('de-err', e); $('de-out-x').value=''; $('de-out-y').value=''; $('de-calc').innerHTML=''; reportTiming('de-timing', 'de-timing-value', _t0); }
+});
+$('de-clear').addEventListener('click', ()=>{
+  ['de-gamma','de-delta','de-N','de-M'].forEach(id=>$(id).value='');
+  $('de-out-x').value=''; $('de-out-y').value=''; $('de-calc').innerHTML=''; setError('de-err', null);
+  $('de-timing').style.display='none';
+});
+$('de-copy').addEventListener('click', ()=> copyText(`x=${$('de-out-x').value}, y=${$('de-out-y').value}`));
+
+/* ============================================================
+   Page: 連鎖暗号化
+   ============================================================ */
+const ceLog = new LogPanel('ce-log', 'ce-log-count');
+$('ce-run').addEventListener('click', async ()=>{
+  setError('ce-err', null);
+  const _t0 = performance.now();
+  const btn = $('ce-run');
+  const onYield = async ()=>{ ceLog.flush(); await sleep(0); };
+  try {
+    const blockStrs = parseArrayLike($('ce-blocks').value);
+    if (!blockStrs.length) throw new Error('数値文字列配列を入力してください');
+    blockStrs.forEach(b=>{ if(!/^\d+$/.test(b)) throw new Error(`不正なブロック値: "${b}"`); });
+    const keyset = parseKeySet($('ce-keyset').value);
+    const pDigits = parseInt($('ce-pdigits').value, 10), lDigits = parseInt($('ce-ldigits').value, 10);
+    if (!(pDigits>=1 && pDigits<=50)) throw new Error('p の桁数は1〜50の整数で指定してください');
+    if (!(lDigits>=1 && lDigits<=50)) throw new Error('l の桁数は1〜50の整数で指定してください');
+
+    btn.disabled = true;
+    ceLog.push(`========== 連鎖暗号化実行: ${blockStrs.length}ブロック, count=${keyset.count}, pの桁数=${pDigits}, lの桁数=${lDigits} ==========`);
+    await onYield();
+    const results = [];
+    for (let i=0; i<blockStrs.length; i++){
+      const b = blockStrs[i];
+      ceLog.push(`### Block ${i+1}/${blockStrs.length} (T=${b}) ###`);
+      await onYield();
+      results.push(await chainEncryptBlockAsync(b, keyset.Ns, m=>ceLog.push(m), onYield, { pDigits, lDigits }));
+    }
+    ceLog.flush();
+
+    const cipherNoM = results.map(r => ({
+      gamma: r.final.gamma.toString(),
+      delta: r.final.delta.toString(),
+    }));
+    const mData = results.map(r => r.stages.map(s => s.M.toString()));
+    $('ce-output-nom').value = JSON.stringify(cipherNoM, null, 2);
+    $('ce-output-cn').value = `C${keyset.count}|N=${keyset.Ns.join(',')}`;
+    $('ce-output-m').value = JSON.stringify(mData, null, 2);
+    $('ce-output-pl').value = JSON.stringify(results.map((r,i)=>({ block:i+1, p:r.stages.map(s=>s.p.toString()), l:r.stages.map(s=>s.l.toString()) })), null, 2);
+    $('ce-summary').value = results.map((r,i)=>`Block${i+1}: (γ=${r.final.gamma}, δ=${r.final.delta}, M=${r.final.M})`).join('\n');
+
+    $('ce-calc').innerHTML = results.map((r,i)=>`
+      <div class="stage-block">
+        <div class="stage-label">Block ${i+1} — T=${r.T}　初期(a,b)=(${r.initialFactor.a}, ${r.initialFactor.b})</div>
+        <div class="kv">
+          ${r.stages.map(s=>`
+            <div class="kv-row"><span class="k">Stage${s.stage}</span><span class="v">a=${s.a}, b=${s.b}, p=${s.p}, l=${s.l}, N=${s.N} → γ=${s.gamma}, δ=${s.delta}, M=${s.M}</span></div>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    $('ce-viz-card').style.display = '';
+    renderChainViz($('ce-viz'), results[0].stages);
+
+    reportTiming('ce-timing', 'ce-timing-value', _t0);
+    showToast('連鎖暗号化が完了しました');
+  } catch(e){
+    ceLog.flush();
+    reportTiming('ce-timing', 'ce-timing-value', _t0);
+    setError('ce-err', e); $('ce-output-cn').value=''; $('ce-output-m').value=''; $('ce-output-pl').value=''; $('ce-output-nom').value=''; $('ce-summary').value=''; $('ce-calc').innerHTML='';
+    $('ce-viz-card').style.display = 'none';
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('ce-log-clear').addEventListener('click', ()=> ceLog.clear());
+$('ce-clear').addEventListener('click', ()=>{
+  $('ce-blocks').value=''; $('ce-keyset').value=''; $('ce-pdigits').value='1'; $('ce-ldigits').value='1'; $('ce-output-cn').value=''; $('ce-output-m').value=''; $('ce-output-pl').value=''; $('ce-output-nom').value=''; $('ce-summary').value='';
+  $('ce-calc').innerHTML=''; $('ce-viz-card').style.display='none'; setError('ce-err', null);
+  $('ce-timing').style.display='none';
+});
+$('ce-copy-cn').addEventListener('click', ()=> copyText($('ce-output-cn').value));
+$('ce-copy-m').addEventListener('click', ()=> copyText($('ce-output-m').value));
+$('ce-copy-pl').addEventListener('click', ()=> copyText($('ce-output-pl').value));
+$('ce-copy-nom').addEventListener('click', ()=> copyText($('ce-output-nom').value));
+
+/* ============================================================
+   Page: 連鎖復号
+   ============================================================ */
+const cdLog = new LogPanel('cd-log', 'cd-log-count');
+$('cd-run').addEventListener('click', async ()=>{
+  setError('cd-err', null);
+  const _t0 = performance.now();
+  const btn = $('cd-run');
+  const onYield = async ()=>{ cdLog.flush(); await sleep(0); };
+  try {
+    const raw = $('cd-cipher').value.trim();
+    if (!raw) throw new Error('暗号文を入力してください');
+    let cipher;
+    try { cipher = JSON.parse(raw); } catch(e){ throw new Error('暗号文はJSON配列形式で入力してください (連鎖暗号化の出力をそのまま貼り付けてください)'); }
+    if (!Array.isArray(cipher) || !cipher.length) throw new Error('暗号文は空でない配列である必要があります');
+
+    let keyset = null;
+    const ksRaw = $('cd-keyset').value.trim();
+    if (ksRaw) keyset = parseKeySet(ksRaw);
+    const mInput = parseMInput($('cd-m').value);
+
+    btn.disabled = true;
+    cdLog.push(`========== 連鎖復号実行: ${cipher.length}ブロック ==========`);
+    await onYield();
+    const allHistories = [];
+    const Ts = [];
+    for (let bi=0; bi<cipher.length; bi++){
+      const block = cipher[bi];
+      if (block.gamma === undefined || block.delta === undefined) throw new Error(`暗号文[${bi}] に gamma/delta がありません`);
+      let Ms = null;
+      if (mInput){
+        if (mInput.perBlock){
+          if (mInput.perBlock.length !== cipher.length) throw new Error(`Mのブロック数(${mInput.perBlock.length})が暗号文のブロック数(${cipher.length})と一致しません`);
+          Ms = mInput.perBlock[bi];
+        } else Ms = mInput.shared;
+      }
+      else if (Array.isArray(block.M) && block.M.length) Ms = block.M; // 旧形式(M付き暗号文)との互換
+      else if (keyset && keyset.Ms) Ms = keyset.Ms;                     // 旧形式(M付き鍵セット)との互換
+      else throw new Error('M を入力してください (連鎖暗号化の出力③)');
+      if (!keyset) throw new Error('鍵セット文字列 (count, N列) を入力してください');
+      if (Ms.length !== keyset.count) throw new Error(`暗号文[${bi}] のM列の個数(${Ms.length})がcount(${keyset.count})と一致しません`);
+      const NMpairs = keyset.Ns.map((N,i)=>({N, M: Ms[i]}));
+      cdLog.push(`### Block ${bi+1}/${cipher.length} ###`);
+      await onYield();
+      const r = await chainDecryptBlockAsync(block.gamma, block.delta, NMpairs, m=>cdLog.push(m), onYield);
+      allHistories.push(r.history);
+      Ts.push(r.T.toString());
+    }
+    cdLog.flush();
+
+    const U = Ts.join('');
+    const restored = numericBlocksToText(U);
+    $('cd-output').value = restored.text;
+    $('cd-summary').value = `T = [${Ts.join(', ')}]\nU = ${U}`;
+
+    $('cd-calc').innerHTML = allHistories.map((h,bi)=>`
+      <div class="stage-block">
+        <div class="stage-label">Block ${bi+1} 復号履歴</div>
+        <div class="kv">
+          ${h.map(s => kvRow(`Stage${s.stage}`, `(x=${s.x}, y=${s.y})  [N=${s.N}, M=${s.M}]`)).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    reportTiming('cd-timing', 'cd-timing-value', _t0);
+    showToast('連鎖復号が完了しました');
+  } catch(e){
+    cdLog.flush();
+    reportTiming('cd-timing', 'cd-timing-value', _t0);
+    setError('cd-err', e); $('cd-output').value=''; $('cd-summary').value=''; $('cd-calc').innerHTML='';
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('cd-log-clear').addEventListener('click', ()=> cdLog.clear());
+$('cd-clear').addEventListener('click', ()=>{
+  $('cd-cipher').value=''; $('cd-keyset').value=''; $('cd-m').value=''; $('cd-output').value=''; $('cd-summary').value='';
+  $('cd-calc').innerHTML=''; setError('cd-err', null);
+  $('cd-timing').style.display='none';
+});
+$('cd-copy').addEventListener('click', ()=> copyText($('cd-output').value));
+
+/* ============================================================
+   Page: 連鎖解読 (鍵なし探索・複数ブロック対応)
+   ============================================================ */
+let cxBlocks = null;      // [{gamma:BigInt, delta:BigInt}, ...]
+let cxCount = 1;
+let cxBlockStates = [];   // 各ブロックの探索状態
+let cxCurrentBlock = 0;
+
+function makeBlockState(){
+  return { range:10, exclude:new Set(), candidates:null, searched:false };
+}
+
+function setSearchBusy(busy){
+  $('cx-run').disabled = busy;
+  $('cx-expand').disabled = busy || !cxBlockStates.length;
+  $('cx-ok').disabled = busy;
+  $('cx-ng').disabled = busy;
+  if (busy){
+    $('cx-meta').style.display = 'flex';
+    $('cx-meta-count').textContent = '探索中…';
+    $('cx-candlist').innerHTML = `<div class="hint" style="padding:8px;">探索中… (範囲が広いと数秒かかる場合があります)</div>`;
+  }
+}
+
+function renderBlockTabs(){
+  const wrap = $('cx-blocktabs');
+  if (!cxBlocks || cxBlocks.length <= 1){ wrap.style.display = 'none'; wrap.innerHTML=''; return; }
+  wrap.style.display = 'flex';
+  wrap.innerHTML = cxBlocks.map((b,i)=>`
+    <button class="blk-tab ${i===cxCurrentBlock?'active':''} ${cxBlockStates[i].searched?'done':''}" data-idx="${i}">Block ${i+1}</button>
+  `).join('');
+  wrap.querySelectorAll('.blk-tab').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      cxCurrentBlock = Number(el.getAttribute('data-idx'));
+      renderBlockTabs();
+      const st = cxBlockStates[cxCurrentBlock];
+      if (!st.searched){ runChainDecodeSearch(); }
+      else { renderCandidateList(st); }
+    });
+  });
+}
+
+function renderCandidateList(st){
+  $('cx-meta').style.display = 'flex';
+  $('cx-meta-depth').textContent = cxCount;
+  $('cx-meta-range').textContent = `|k|≤${st.range}, 2≤|N|≤${st.range}`;
+  $('cx-meta-count').textContent = `${st.candidates.length}件`;
+
+  const withText = st.candidates.filter(c=>c.text);
+  const list = $('cx-candlist');
+  if (!withText.length){
+    list.innerHTML = `<div class="hint" style="padding:8px;">有効な文字列に変換できる候補が見つかりませんでした。探索範囲を拡張してください。</div>`;
+  } else {
+    list.innerHTML = withText.slice(0,300).map((c,i)=>`
+      <div class="cand-item" data-idx="${i}">
+        <span class="idx">${i+1}</span>
+        <span class="txt">${escapeHtml(c.text)}</span>
+        <span class="num">T=${c.T}</span>
+      </div>
+    `).join('');
+    if (withText.length > 300){
+      list.innerHTML += `<div class="hint" style="padding:8px;">他 ${withText.length-300} 件は省略されています</div>`;
+    }
+  }
+  $('cx-feedback').style.display = 'flex';
+}
+
+const cxLog = new LogPanel('cx-log', 'cx-log-count');
+
+function runChainDecodeSearch(){
+  const _t0 = performance.now();
+  setSearchBusy(true);
+  setTimeout(async ()=>{
+    try {
+      const st = cxBlockStates[cxCurrentBlock];
+      const block = cxBlocks[cxCurrentBlock];
+      cxLog.push(`========== [Block ${cxCurrentBlock+1}/${cxBlocks.length}] 探索実行 (range=${st.range}) ==========`);
+      cxLog.flush();
+      const onYield = async ()=>{ cxLog.flush(); await sleep(0); };
+      const cands = await chainDecodeSearchAsync(block.gamma, block.delta, cxCount, st.range, st.range, st.exclude, m=>cxLog.push(m), onYield);
+      cxLog.flush();
+      cands.forEach(c => st.exclude.add(c.T.toString()));
+      st.candidates = cands;
+      st.searched = true;
+      renderBlockTabs();
+      renderCandidateList(st);
+      reportTimingValueOnly('cx-meta-time', _t0);
+    } catch(e){
+      cxLog.flush();
+      setError('cx-err', e);
+      reportTimingValueOnly('cx-meta-time', _t0);
+    } finally {
+      setSearchBusy(false);
+    }
+  }, 30);
+}
+
+function parseCiphertextBlocksInput(raw){
+  if (!String(raw).trim()) throw new Error('暗号文を入力してください');
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch(e){ throw new Error('暗号文はJSON配列形式で入力してください (連鎖暗号化の出力をそのまま貼り付けてください)'); }
+  if (!Array.isArray(parsed) || !parsed.length) throw new Error('暗号文は空でない配列である必要があります');
+  return parsed.map((b,i)=>{
+    if (b.gamma === undefined || b.delta === undefined) throw new Error(`暗号文[${i}] に gamma/delta がありません`);
+    return { gamma: parseBigIntField(b.gamma, `暗号文[${i}].gamma`), delta: parseBigIntField(b.delta, `暗号文[${i}].delta`) };
+  });
+}
+
+
+$('cx-run').addEventListener('click', ()=>{
+  setError('cx-err', null);
+  try {
+    const rawInput = $('cx-input').value;
+    const countStr = $('cx-count').value.trim();
+    if (!/^\d+$/.test(countStr) || Number(countStr) < 1) throw new Error('countは1以上の整数で入力してください');
+    cxBlocks = parseCiphertextBlocksInput(rawInput);
+    cxCount = Number(countStr);
+    cxBlockStates = cxBlocks.map(()=>makeBlockState());
+    cxCurrentBlock = 0;
+    renderBlockTabs();
+    runChainDecodeSearch();
+  } catch(e){ setError('cx-err', e); }
+});
+
+$('cx-expand').addEventListener('click', ()=>{
+  setError('cx-err', null);
+  try {
+    const st = cxBlockStates[cxCurrentBlock];
+    const steps = [10,20,30,40,50,60,70,80,90,100];
+    const idx = steps.indexOf(st.range);
+    st.range = idx>=0 && idx < steps.length-1 ? steps[idx+1] : st.range + 10;
+    runChainDecodeSearch();
+  } catch(e){ setError('cx-err', e); }
+});
+
+$('cx-ng').addEventListener('click', ()=> $('cx-expand').click());
+$('cx-ok').addEventListener('click', ()=>{
+  showToast('探索を終了しました。原文候補を確定してください。');
+  $('cx-feedback').style.display = 'none';
+  $('cx-expand').disabled = true;
+});
+
+$('cx-log-clear').addEventListener('click', ()=> cxLog.clear());
+$('cx-clear').addEventListener('click', ()=>{
+  $('cx-input').value = '';
+  $('cx-count').value='1';
+  cxBlocks = null; cxBlockStates = []; cxCurrentBlock = 0;
+  $('cx-candlist').innerHTML = '<div class="hint" style="padding:8px;">まだ探索していません</div>';
+  $('cx-blocktabs').style.display='none'; $('cx-blocktabs').innerHTML='';
+  $('cx-meta').style.display='none'; $('cx-feedback').style.display='none'; $('cx-expand').disabled=true;
+  setError('cx-err', null);
+});
+
+/* ============================================================
+   Page: 鍵管理
+   ============================================================ */
+$('km-run').addEventListener('click', ()=>{
+  setError('km-err', null);
+  const _t0 = performance.now();
+  try {
+    const countStr = $('km-count').value.trim();
+    if (!/^\d+$/.test(countStr) || Number(countStr) < 1) throw new Error('countは1以上の整数で入力してください');
+    const count = Number(countStr);
+    const Ns = parseArrayLike($('km-N').value);
+    if (Ns.length !== count) throw new Error(`countの値(${count})とNの個数(${Ns.length})が一致しません`);
+    Ns.forEach(n=>{ if(!/^-?\d+$/.test(n)) throw new Error(`N列に不正な値: "${n}"`); });
+    let out = `C${count}|N=${Ns.join(',')}`;
+    const Mraw = $('km-M').value.trim();
+    if (Mraw){
+      const Ms = parseArrayLike(Mraw);
+      if (Ms.length !== count) throw new Error(`countの値(${count})とMの個数(${Ms.length})が一致しません`);
+      Ms.forEach(m=>{ if(!/^-?\d+$/.test(m)) throw new Error(`M列に不正な値: "${m}"`); });
+      out += `|M=${Ms.join(',')}`;
+    }
+    $('km-output').value = out;
+    reportTiming('km-timing', 'km-timing-value', _t0);
+    showToast('鍵セット文字列を生成しました');
+  } catch(e){ setError('km-err', e); $('km-output').value=''; reportTiming('km-timing', 'km-timing-value', _t0); }
+});
+$('km-clear').addEventListener('click', ()=>{
+  $('km-count').value='4'; $('km-N').value=''; $('km-M').value=''; $('km-output').value=''; setError('km-err', null);
+  $('km-timing').style.display='none';
+});
+$('km-copy').addEventListener('click', ()=> copyText($('km-output').value));
+$('km-tochainenc').addEventListener('click', ()=>{
+  if (!$('km-output').value) { showToast('先に鍵セットを生成してください'); return; }
+  $('ce-keyset').value = $('km-output').value;
+  gotoPage('chainenc');
+});
+$('km-tochaindec').addEventListener('click', ()=>{
+  if (!$('km-output').value) { showToast('先に鍵セットを生成してください'); return; }
+  $('cd-keyset').value = $('km-output').value.replace(/\|M=.*$/i,'');
+  gotoPage('chaindec');
+});
+
+/* ============================================================
+   ページ間送信: ①文字変換→逆文字変換 ②文字変換→連鎖暗号化
+   ③連鎖暗号化(暗号文・C&N・M)→連鎖復号 ④連鎖暗号化(暗号文)→連鎖解読
+   ============================================================ */
+$('cv-todeconvert').addEventListener('click', ()=>{
+  if (!$('cv-output').value) { showToast('先に文字変換を実行してください'); return; }
+  $('dc-input').value = $('cv-output').value;
+  gotoPage('deconvert');
+  showToast('逆文字変換へ送信しました');
+});
+$('cv-tochainenc').addEventListener('click', ()=>{
+  if (!$('cv-output').value) { showToast('先に文字変換を実行してください'); return; }
+  $('ce-blocks').value = $('cv-output').value;
+  gotoPage('chainenc');
+  showToast('連鎖暗号化へ送信しました');
+});
+$('ce-tochaindec-withm').addEventListener('click', ()=>{
+  if (!$('ce-output-nom').value) { showToast('先に連鎖暗号化を実行してください'); return; }
+  $('cd-cipher').value = $('ce-output-nom').value;
+  $('cd-keyset').value = $('ce-output-cn').value;
+  $('cd-m').value = $('ce-output-m').value;
+  gotoPage('chaindec');
+  showToast('連鎖復号へ送信しました');
+});
+$('ce-tochaindecode-nom').addEventListener('click', ()=>{
+  if (!$('ce-output-nom').value) { showToast('先に連鎖暗号化を実行してください'); return; }
+  $('cx-input').value = $('ce-output-nom').value;
+  try {
+    const km = parseKeySet($('ce-keyset').value || '');
+    if (km && km.count) $('cx-count').value = String(km.count);
+  } catch(e) { /* 鍵セット未入力・形式不正時はcountを更新せず現状維持 */ }
+  gotoPage('chaindecode');
+  showToast('連鎖解読へ送信しました');
+});
+
+/* ============================================================
+   Page: 配色設定
+   ============================================================ */
+const THEME_PRESETS = {
+  NEON:   { bg:'#101010', outline:'#00ffaa', btn:'#0066ff', text:'#ffffff' },
+  LIGHT:  { bg:'#ffffff', outline:'#999999', btn:'#0078d7', text:'#000000' },
+  MATRIX: { bg:'#000000', outline:'#00ff00', btn:'#008800', text:'#00ff00' },
+  LEDGER: { bg:'#0b0f1a', outline:'#4fe3b0', btn:'#d9a441', text:'#eef1f5' },
+};
+
+function applyTheme({bg, outline, btn, text}){
+  const root = document.documentElement.style;
+  if (bg) root.setProperty('--bg', bg);
+  if (outline) root.setProperty('--outline', outline);
+  if (btn) root.setProperty('--btn', btn);
+  if (text) root.setProperty('--text', text);
+  syncThemeInputs();
+}
+
+function syncThemeInputs(){
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cs.getPropertyValue('--bg').trim();
+  const outline = cs.getPropertyValue('--outline').trim();
+  const btn = cs.getPropertyValue('--btn').trim();
+  const text = cs.getPropertyValue('--text').trim();
+  $('th-bg').value = toHex(bg); $('th-outline').value = toHex(outline);
+  $('th-btn').value = toHex(btn); $('th-text').value = toHex(text);
+  $('th-text-input').placeholder = `${bg},${outline},${btn},${text}`;
+  $('th-current').innerHTML = kvRow('背景色', bg) + kvRow('輪郭色', outline) + kvRow('ボタン色', btn) + kvRow('文字色', text);
+}
+function toHex(cssColor){
+  // 簡易変換: すでに#hexならそのまま、それ以外はcanvas経由で変換
+  if (/^#[0-9a-fA-F]{3,8}$/.test(cssColor)) return cssColor.length===4 ? expandHex(cssColor) : cssColor.slice(0,7);
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = cssColor;
+  return c.fillStyle.length===7 ? c.fillStyle : '#000000';
+}
+function expandHex(h){
+  return '#' + h.slice(1).split('').map(c=>c+c).join('');
+}
+
+['th-bg','th-outline','th-btn','th-text'].forEach(id=>{
+  $(id).addEventListener('input', ()=>{
+    applyTheme({ bg:$('th-bg').value, outline:$('th-outline').value, btn:$('th-btn').value, text:$('th-text').value });
+    buildBrandChain('#brandChain', 3, 8, 13); buildBrandChain('#heroChain', 4, 20, 32);
+  });
+});
+
+$('th-apply').addEventListener('click', ()=>{
+  setError('th-err', null);
+  try {
+    const raw = $('th-text-input').value.trim();
+    if (!raw) { showToast('入力形式の欄に色を入力してください'); return; }
+    const parts = raw.split(',').map(s=>s.trim());
+    if (parts.length !== 4) throw new Error('背景色,輪郭色,ボタン色,文字色 の4つをカンマ区切りで入力してください');
+    const [bg, outline, btn, text] = parts;
+    [bg,outline,btn,text].forEach(c=>{ if(!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c)) throw new Error(`不正なカラーコード: "${c}"`); });
+    applyTheme({bg,outline,btn,text});
+    buildBrandChain('#brandChain', 3, 8, 13); buildBrandChain('#heroChain', 4, 20, 32);
+    showToast('配色を適用しました');
+  } catch(e){ setError('th-err', e); }
+});
+$('th-reset').addEventListener('click', ()=>{
+  applyTheme(THEME_PRESETS.LEDGER);
+  $('th-text-input').value='';
+  buildBrandChain('#brandChain', 3, 8, 13); buildBrandChain('#heroChain', 4, 20, 32);
+  showToast('初期配色に戻しました');
+});
+
+function buildThemePresets(){
+  const wrap = $('th-presets');
+  wrap.innerHTML = Object.entries(THEME_PRESETS).map(([name, t])=>`
+    <button class="preset-chip" data-preset="${name}">
+      <span class="preset-dots">
+        <span style="background:${t.bg}"></span><span style="background:${t.outline}"></span><span style="background:${t.btn}"></span>
+      </span>
+      ${name}
+    </button>
+  `).join('');
+  wrap.querySelectorAll('[data-preset]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      applyTheme(THEME_PRESETS[el.getAttribute('data-preset')]);
+      buildBrandChain('#brandChain', 3, 8, 13); buildBrandChain('#heroChain', 4, 20, 32);
+      showToast(`テーマ "${el.getAttribute('data-preset')}" を適用しました`);
+    });
+  });
+}
+buildThemePresets();
+syncThemeInputs();
+
+/* ============================================================
+   初期化
+   ============================================================ */
+gotoPage('home');
+//=========================
+// 乱数生成
+//=========================
+
+document.getElementById("rn-run").onclick=function(){
+
+    const count=parseInt(document.getElementById("rn-count").value);
+    const digit=parseInt(document.getElementById("rn-digit").value);
+
+    if(count<=0||digit<=0){
+        alert("1以上を入力してください");
+        return;
+    }
+
+    let result=[];
+
+    for(let i=0;i<count;i++){
+
+        let value;
+
+        if(digit===1){
+
+            if(Math.random()<0.5){
+                value=Math.floor(Math.random()*8)-9;
+            }else{
+                value=Math.floor(Math.random()*8)+2;
+            }
+
+        }else{
+
+            const min=10**(digit-1);
+            const max=10**digit-1;
+
+            if(Math.random()<0.5){
+                value=-(Math.floor(Math.random()*(max-min+1))+min);
+            }else{
+                value=Math.floor(Math.random()*(max-min+1))+min;
+            }
+
+        }
+
+        result.push(value);
+
+    }
+
+    document.getElementById("rn-output").value=result.join(",");
+
+    const avg=result.reduce((a,b)=>a+b,0)/result.length;
+
+    document.getElementById("rn-average").value=avg;
+
+};
+
+document.getElementById("rn-clear").onclick=function(){
+
+    document.getElementById("rn-output").value="";
+    document.getElementById("rn-average").value="";
+
+};
+
+document.getElementById("rn-copy").onclick=function(){
+
+    navigator.clipboard.writeText(
+        document.getElementById("rn-output").value
+    );
+
+};
+
+document.getElementById("rn-send").onclick=function(){
+
+    const out=document.getElementById("rn-output").value;
+    const cnt=document.getElementById("rn-count").value;
+
+    const n=document.getElementById("km-N");
+    const c=document.getElementById("km-count");
+
+    if(!out){
+        if(typeof showToast==="function"){ showToast("先に乱数を生成してください"); } else { alert("先に乱数を生成してください"); }
+        return;
+    }
+
+    if(n)n.value=out;
+    if(c)c.value=cnt;
+
+    if(typeof showToast==="function"){
+        showToast("N1, N2, ... 欄へ反映しました");
+    }else{
+        alert("N1, N2, ... 欄へ反映しました");
+    }
+
+};
+
+/* ============================================================
+   ローマ字変換 (かな → ローマ字) / ひらがな変換 (ローマ字 → かな)
+   ============================================================ */
+
+// ---- かな → ローマ字 対応表 ----
+const KANA_TO_ROMAJI = {
+  // 拗音 (きゃ 等)
+  'きゃ':'kya','きゅ':'kyu','きょ':'kyo',
+  'しゃ':'sha','しゅ':'shu','しょ':'sho',
+  'ちゃ':'cha','ちゅ':'chu','ちょ':'cho',
+  'にゃ':'nya','にゅ':'nyu','にょ':'nyo',
+  'ひゃ':'hya','ひゅ':'hyu','ひょ':'hyo',
+  'みゃ':'mya','みゅ':'myu','みょ':'myo',
+  'りゃ':'rya','りゅ':'ryu','りょ':'ryo',
+  'ぎゃ':'gya','ぎゅ':'gyu','ぎょ':'gyo',
+  'じゃ':'ja','じゅ':'ju','じょ':'jo',
+  'びゃ':'bya','びゅ':'byu','びょ':'byo',
+  'ぴゃ':'pya','ぴゅ':'pyu','ぴょ':'pyo',
+  'ぢゃ':'ja','ぢゅ':'ju','ぢょ':'jo',
+  // 基本五十音・濁音・半濁音
+  'あ':'a','い':'i','う':'u','え':'e','お':'o',
+  'か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko',
+  'さ':'sa','し':'shi','す':'su','せ':'se','そ':'so',
+  'た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to',
+  'な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no',
+  'は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho',
+  'ま':'ma','み':'mi','む':'mu','め':'me','も':'mo',
+  'や':'ya','ゆ':'yu','よ':'yo',
+  'ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro',
+  'わ':'wa','ゐ':'wi','ゑ':'we','を':'wo','ん':'n',
+  'が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go',
+  'ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo',
+  'だ':'da','ぢ':'ji','づ':'zu','で':'de','ど':'do',
+  'ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo',
+  'ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po',
+  // 小書き文字 (単独出現時)
+  'ぁ':'a','ぃ':'i','ぅ':'u','ぇ':'e','ぉ':'o',
+  'ゃ':'ya','ゅ':'yu','ょ':'yo','っ':'','ゔ':'vu',
+  // 句読点・空白
+  '。':'.', '、':',', '！':'!', '？':'?', '　':' ', ' ':' ',
+};
+const KANA_YOUON_SMALL = 'ゃゅょ';
+const KANA_VOWELS = 'aiueo';
+
+function normalizeKanaChar(ch){
+  const code = ch.codePointAt(0);
+  if (code >= 0x30A1 && code <= 0x30F6) return String.fromCodePoint(code - 0x60); // カタカナ→ひらがな
+  if (ch === 'ヴ') return 'ゔ';
+  return ch;
+}
+
+function kanaToRomaji(input){
+  const raw = Array.from(String(input));
+  const chars = raw.map(normalizeKanaChar);
+  let out = '';
+  const bad = [];
+
+  for (let i = 0; i < chars.length; i++){
+    const c = chars[i];
+
+    // 長音記号 (ー): 直前の母音を繰り返す
+    if (c === 'ー'){
+      const last = out.slice(-1);
+      if (KANA_VOWELS.includes(last)) out += last;
+      else bad.push(raw[i]);
+      continue;
+    }
+
+    // 促音 (っ): 次の音の子音を重ねる
+    if (c === 'っ'){
+      const comboRoma = KANA_TO_ROMAJI[chars[i+1] + (chars[i+2] || '')];
+      const singleRoma = KANA_TO_ROMAJI[chars[i+1]];
+      const nextRoma = (comboRoma !== undefined) ? comboRoma : singleRoma;
+      if (nextRoma && /^[bcdfghjklmpqrstvwyz]/.test(nextRoma)) out += nextRoma[0];
+      else bad.push(raw[i]);
+      continue;
+    }
+
+    // 拗音 (2文字の組み合わせ)
+    if (KANA_YOUON_SMALL.includes(chars[i+1] || '')){
+      const two = c + chars[i+1];
+      if (KANA_TO_ROMAJI[two] !== undefined){
+        out += KANA_TO_ROMAJI[two];
+        i++;
+        continue;
+      }
+    }
+
+    // ん: 母音・や行の前は n' で曖昧さを回避
+    if (c === 'ん'){
+      const next = chars[i+1];
+      if (next && 'あいうえおやゆよ'.includes(next)) out += "n'";
+      else out += 'n';
+      continue;
+    }
+
+    if (KANA_TO_ROMAJI[c] !== undefined){
+      out += KANA_TO_ROMAJI[c];
+      continue;
+    }
+
+    // 英字・数字はそのまま出力 (ローマ字や数字が混在していてもエラーにしない)
+    if (/[A-Za-z0-9]/.test(c)){
+      out += raw[i];
+      continue;
+    }
+
+    bad.push(raw[i]);
+  }
+  return { text: out, bad };
+}
+
+function runKanaToRomaji(){
+  const val = $('rj-input').value;
+  if (!val){ $('rj-output').value=''; setError('rj-err', null); return; }
+  const { text, bad } = kanaToRomaji(val);
+  $('rj-output').value = text;
+  if (bad.length){
+    const uniq = [...new Set(bad)].join(' ');
+    setError('rj-err', `対応していません（非対応の文字: ${uniq}）`);
+  } else {
+    setError('rj-err', null);
+  }
+}
+$('rj-input').addEventListener('input', runKanaToRomaji);
+$('rj-clear').addEventListener('click', ()=>{
+  $('rj-input').value=''; $('rj-output').value=''; setError('rj-err', null);
+});
+$('rj-copy').addEventListener('click', ()=> copyText($('rj-output').value));
+$('rj-tocvinput').addEventListener('click', ()=>{
+  if (!$('rj-output').value){ showToast('先にローマ字変換の結果を用意してください'); return; }
+  $('cv-input').value = $('rj-output').value;
+  gotoPage('convert');
+  showToast('文字変換へ送信しました');
+});
+
+// ---- ローマ字 → かな 対応表 ----
+const ROMAJI_TO_KANA = {
+  kya:'きゃ', kyu:'きゅ', kyo:'きょ',
+  sha:'しゃ', shu:'しゅ', sho:'しょ', sya:'しゃ', syu:'しゅ', syo:'しょ',
+  cha:'ちゃ', chu:'ちゅ', cho:'ちょ', tya:'ちゃ', tyu:'ちゅ', tyo:'ちょ',
+  nya:'にゃ', nyu:'にゅ', nyo:'にょ',
+  hya:'ひゃ', hyu:'ひゅ', hyo:'ひょ',
+  mya:'みゃ', myu:'みゅ', myo:'みょ',
+  rya:'りゃ', ryu:'りゅ', ryo:'りょ',
+  gya:'ぎゃ', gyu:'ぎゅ', gyo:'ぎょ',
+  jya:'じゃ', jyu:'じゅ', jyo:'じょ',
+  bya:'びゃ', byu:'びゅ', byo:'びょ',
+  pya:'ぴゃ', pyu:'ぴゅ', pyo:'ぴょ',
+  ja:'じゃ', ju:'じゅ', jo:'じょ',
+  shi:'し', chi:'ち', tsu:'つ', fu:'ふ',
+  ka:'か',ki:'き',ku:'く',ke:'け',ko:'こ',
+  sa:'さ',su:'す',se:'せ',so:'そ',
+  ta:'た',te:'て',to:'と',
+  na:'な',ni:'に',nu:'ぬ',ne:'ね',no:'の',
+  ha:'は',hi:'ひ',he:'へ',ho:'ほ',
+  ma:'ま',mi:'み',mu:'む',me:'め',mo:'も',
+  ya:'や',yu:'ゆ',yo:'よ',
+  ra:'ら',ri:'り',ru:'る',re:'れ',ro:'ろ',
+  wa:'わ', wo:'を',
+  ga:'が',gi:'ぎ',gu:'ぐ',ge:'げ',go:'ご',
+  za:'ざ',zi:'じ',ji:'じ',zu:'ず',ze:'ぜ',zo:'ぞ',
+  da:'だ',di:'ぢ',du:'づ',de:'で',do:'ど',
+  ba:'ば',bi:'び',bu:'ぶ',be:'べ',bo:'ぼ',
+  pa:'ぱ',pi:'ぴ',pu:'ぷ',pe:'ぺ',po:'ぽ',
+  vu:'ゔ',
+  a:'あ',i:'い',u:'う',e:'え',o:'お',
+};
+const ROMAJI_PUNCT = { '.':'。', ',':'、', '!':'!', '?':'?', ' ':' ' };
+
+function romajiToKana(input){
+  const raw = String(input);
+  const s = raw.toLowerCase();
+  const n = s.length;
+  let out = '';
+  const bad = [];
+  let i = 0;
+
+  while (i < n){
+    const ch = s[i];
+
+    if (ROMAJI_PUNCT[ch] !== undefined){ out += ROMAJI_PUNCT[ch]; i++; continue; }
+    if (ch === "'"){ i++; continue; } // n' の区切り記号は無視
+    if (/[0-9]/.test(ch)){ out += ch; i++; continue; } // 数字はそのまま出力
+    if (!/[a-z]/.test(ch)){ out += raw[i]; bad.push(raw[i]); i++; continue; } // ひらがなに直せない記号はそのまま出力しつつエラーにも記録
+
+    // ん: 子音の前・語末は単独の n
+    if (ch === 'n'){
+      const next = s[i+1];
+      // 母音・yが続く場合のみ「な行」等の通常マッチ (na/ni/nya 等) に委ねる。
+      // それ以外 (子音が続く・語末・nが続く) は単独の ん。
+      // 例: "konnichiha" → n(ん) + nichiha(にちは) のように、2つ目のnは次の音節の頭として処理される。
+      if (next && /[aeiouy]/.test(next)) { /* fall through to normal matching below */ }
+      else { out += 'ん'; i++; continue; }
+    }
+
+    // っ (促音): 同じ子音の連続、または t+c (matcha 等の tch/cch 表記) を検出
+    if (ch === 't' && s[i+1] === 'c'){
+      out += 'っ';
+      i++;
+      continue;
+    }
+    if (ch !== 'n' && /[bcdfghjklmpqrstvwyz]/.test(ch) && ch === s[i+1]){
+      out += 'っ';
+      i++;
+      continue;
+    }
+
+    let matched = false;
+    for (const len of [3, 2, 1]){
+      const token = s.slice(i, i + len);
+      if (ROMAJI_TO_KANA[token] !== undefined){
+        out += ROMAJI_TO_KANA[token];
+        i += len;
+        matched = true;
+        break;
+      }
+    }
+    if (!matched){ out += raw[i]; bad.push(raw[i]); i++; } // ひらがなに直せなかった文字はそのまま出力しつつエラーにも記録
+  }
+  return { text: out, bad };
+}
+
+function runRomajiToHiragana(){
+  const val = $('hg-input').value;
+  if (!val){ $('hg-output').value=''; setError('hg-err', null); return; }
+  const { text, bad } = romajiToKana(val);
+  $('hg-output').value = text;
+  if (bad.length){
+    const uniq = [...new Set(bad)].join(' ');
+    setError('hg-err', `対応していません（非対応の文字: ${uniq}）`);
+  } else {
+    setError('hg-err', null);
+  }
+}
+$('hg-input').addEventListener('input', runRomajiToHiragana);
+$('hg-clear').addEventListener('click', ()=>{
+  $('hg-input').value=''; $('hg-output').value=''; setError('hg-err', null);
+});
+$('hg-copy').addEventListener('click', ()=> copyText($('hg-output').value));
+
+// ---- 復号系ページ → ひらがな変換 への送信 ----
+$('dc-tohiragana').addEventListener('click', ()=>{
+  if (!$('dc-output').value){ showToast('先に逆文字変換を実行してください'); return; }
+  $('hg-input').value = $('dc-output').value;
+  gotoPage('hiragana');
+  runRomajiToHiragana();
+  showToast('ひらがな変換へ送信しました');
+});
+$('cd-toromaji').addEventListener('click', ()=>{
+  if (!$('cd-output').value){ showToast('先に連鎖復号を実行してください'); return; }
+  $('rj-input').value = $('cd-output').value;
+  gotoPage('romaji');
+  runKanaToRomaji();
+  showToast('ローマ字変換へ送信しました');
+});
+$('cd-tohiragana').addEventListener('click', ()=>{
+  if (!$('cd-output').value){ showToast('先に連鎖復号を実行してください'); return; }
+  $('hg-input').value = $('cd-output').value;
+  gotoPage('hiragana');
+  runRomajiToHiragana();
+  showToast('ひらがな変換へ送信しました');
+});
+
+/* ---- 汎用sleep ---- */
+function sleep(ms){ return new Promise(resolve => setTimeout(resolve, ms || 0)); }
+
+</script>
+</body>
+</html>

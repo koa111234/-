@@ -5,4 +5,4 @@ encrypted-sample.txt\
 index.html\
  : 暗号化/復号ソフト\
 treatise.pdf\
- : 論文（証明を含む）\
+ : 論文（証明を含む）
